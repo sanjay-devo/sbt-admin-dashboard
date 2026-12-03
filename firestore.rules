@@ -2,7 +2,7 @@ rules_version = '2';
 
 // SBT — Cloud Firestore Security Rules
 // Shared by the Main Admin web dashboard and the Kotlin Android app.
-//  - Roles: admin | school | driver | student   (school & college share "school"; see institution_type)
+//  - Roles: admin | school | driver | student | user   (school & college share "school"; see institution_type)
 //  - Every institution's data is isolated by institution_id.
 //  - Privileged changes (roles, status, approval, institutions, notifications, settings)
 //    are made ONLY by Cloud Functions (Admin SDK bypasses these rules).
@@ -54,7 +54,7 @@ service cloud.firestore {
 
       // Self-registration from the Android app: only driver/student, always pending approval.
       allow create: if signedIn() && request.auth.uid == uid
-        && request.resource.data.get('role', '') in ['driver', 'student']
+        && request.resource.data.get('role', '') in ['driver', 'student', 'user']
         && request.resource.data.get('approval_status', 'pending') == 'pending'
         && request.resource.data.get('status', 'active') == 'active'
         && request.resource.data.get('is_institution_admin', false) == false;

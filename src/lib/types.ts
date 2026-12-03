@@ -2,8 +2,8 @@
 // Timestamps may arrive as Firestore Timestamp, epoch millis or ISO string (Android compatibility).
 export type TimeValue = { toDate: () => Date } | { seconds: number; nanoseconds?: number } | number | string | null | undefined;
 
-export type Role = 'admin' | 'school' | 'driver' | 'student';
-export const ROLES: Role[] = ['admin', 'school', 'driver', 'student'];
+export type Role = 'admin' | 'school' | 'driver' | 'student' | 'user';
+export const ROLES: Role[] = ['admin', 'school', 'driver', 'student', 'user'];
 export type InstitutionType = 'school' | 'college';
 export type AccountStatus = 'active' | 'inactive' | 'suspended';
 export type ApprovalStatus = 'pending' | 'approved' | 'rejected';
