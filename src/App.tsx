@@ -38,7 +38,7 @@ export default function App() {
       <ToastProvider>
         <ConfirmProvider>
           <AuthProvider>
-            <BrowserRouter>
+            <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '')}>
               <Suspense fallback={<Loading />}>
                 <Routes>
                   <Route path="/login" element={<Login />} />

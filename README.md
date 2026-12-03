@@ -90,3 +90,8 @@ See [`docs/FIREBASE_SCHEMA.md`](docs/FIREBASE_SCHEMA.md) — the Android app mus
 
 ## Testing
 See [`docs/TESTING.md`](docs/TESTING.md) for the security-rules test results and the manual QA checklist.
+
+## Live preview (GitHub Pages)
+`.github/workflows/deploy-pages.yml` builds and publishes the dashboard on every push to `main`:
+**https://sanjay-devo.github.io/sbt-admin-dashboard/**
+One-time setup: repo **Settings → Pages → Source: GitHub Actions**; add `sanjay-devo.github.io` under Firebase Console → Authentication → Settings → **Authorized domains**; optionally add a `GOOGLE_MAPS_API_KEY` Actions secret.
