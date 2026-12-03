@@ -93,5 +93,5 @@ See [`docs/TESTING.md`](docs/TESTING.md) for the security-rules test results and
 
 ## Live preview (GitHub Pages)
 `.github/workflows/deploy-pages.yml` builds and publishes the dashboard on every push to `main`:
-**https://sanjay-devo.github.io/sbt-admin-dashboard/**
-Pages source: **Deploy from a branch → `gh-pages` / root**; add `sanjay-devo.github.io` under Firebase Console → Authentication → Settings → **Authorized domains**; optionally add a `GOOGLE_MAPS_API_KEY` Actions secret.
+**https://indiacybercafecom.github.io/sbt-admin-dashboard/**
+Pages source: **Deploy from a branch → `gh-pages` / root**; add `indiacybercafecom.github.io` under Firebase Console → Authentication → Settings → **Authorized domains**; optionally add a `GOOGLE_MAPS_API_KEY` Actions secret.
