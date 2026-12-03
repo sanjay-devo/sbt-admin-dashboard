@@ -52,7 +52,7 @@ service cloud.firestore {
         || (signedIn() && request.auth.uid == uid)
         || (resource.data.get('institution_id', null) != null && member(resource.data.institution_id) && (isRole('school') || isRole('driver')));
 
-      // Self-registration from the Android app: only driver/student, always pending approval.
+      // Self-registration from the Android app and web: limited roles only, always pending approval.
       allow create: if signedIn() && request.auth.uid == uid
         && request.resource.data.get('role', '') in ['driver', 'student', 'user']
         && request.resource.data.get('approval_status', 'pending') == 'pending'
