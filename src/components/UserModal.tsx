@@ -1,0 +1,106 @@
+import { useState } from 'react';
+import { CheckCircle2, XCircle, Ban, Power, KeyRound } from 'lucide-react';
+import { useData } from '../context/DataContext';
+import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
+import { useAdminActions } from '../lib/useActions';
+import { api } from '../lib/api';
+import { cap, fmtDateTime } from '../lib/format';
+import { ROLES, type Role, type UserDoc } from '../lib/types';
+import { Avatar, CopyField, Modal, StatusBadge } from './ui';
+
+export default function UserModal({ user, onClose }: { user: UserDoc; onClose: () => void }) {
+  const { instMap, institutions, userMap } = useData();
+  const { user: me } = useAuth();
+  const toast = useToast();
+  const a = useAdminActions();
+  const live = userMap.get(user.id) || user; // stay in sync with realtime updates
+  const isSelf = me?.uid === live.id;
+  const [role, setRole] = useState<Role | ''>(live.role || '');
+  const [inst, setInst] = useState(live.institution_id || '');
+  const [link, setLink] = useState<string | null>(null);
+  const [linkBusy, setLinkBusy] = useState(false);
+
+  const genLink = async () => {
+    setLinkBusy(true);
+    try { const r = await api.generatePasswordResetLink({ uid: live.id }); setLink(r.link); toast('success', 'Secure reset link generated'); }
+    catch (e) { toast('error', e instanceof Error ? e.message : 'Failed'); }
+    finally { setLinkBusy(false); }
+  };
+
+  const status = live.status || 'active';
+  return (
+    <Modal size="lg" title="User profile" onClose={onClose}>
+      <div className="stack" style={{ gap: 20 }}>
+        <div className="row" style={{ gap: 14 }}>
+          <span style={{ transform: 'scale(1.6)', margin: '0 10px' }}><Avatar name={live.name} src={live.photo_url} /></span>
+          <div style={{ minWidth: 0 }}>
+            <div className="h2 truncate">{live.name || '—'}</div>
+            <div className="small muted truncate">{live.email || '—'} · {live.phone || 'no phone'}</div>
+            <div className="row" style={{ marginTop: 6, flexWrap: 'wrap' }}>
+              <span className="badge plain">{cap(live.role)}</span>
+              <StatusBadge value={status} />
+              {live.approval_status && <StatusBadge value={live.approval_status} label={`Approval: ${cap(live.approval_status)}`} />}
+            </div>
+          </div>
+        </div>
+
+        <dl className="kv">
+          <dt>User ID</dt><dd className="mono">{live.id}</dd>
+          <dt>Institution</dt><dd>{instMap.get(live.institution_id || '')?.name || live.institution_id || '—'}</dd>
+          <dt>Institution type</dt><dd>{cap(live.institution_type || '') }</dd>
+          <dt>Registered</dt><dd>{fmtDateTime(live.created_at)}</dd>
+          <dt>Last login</dt><dd>{fmtDateTime(live.last_login)}</dd>
+        </dl>
+
+        {isSelf && <div className="alert info small">You can't change your own role, status or institution.</div>}
+
+        {!isSelf && (
+          <>
+            {live.approval_status === 'pending' && (
+              <div className="card card-pad row row-wrap" style={{ justifyContent: 'space-between' }}>
+                <span className="small">This registration is awaiting approval.</span>
+                <div className="row">
+                  <button className="btn btn-danger btn-sm" disabled={!!a.busy} onClick={() => a.setApproval(live, 'rejected')}><XCircle size={14} /> Reject</button>
+                  <button className="btn btn-primary btn-sm" disabled={!!a.busy} onClick={() => a.setApproval(live, 'approved')}><CheckCircle2 size={14} /> Approve</button>
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-2">
+              <div className="field">
+                <label>Role</label>
+                <div className="row">
+                  <select className="select" value={role} onChange={(e) => setRole(e.target.value as Role)}>
+                    <option value="" disabled>Select role</option>
+                    {ROLES.map((r) => <option key={r} value={r}>{cap(r)}</option>)}
+                  </select>
+                  <button className="btn btn-soft btn-sm" disabled={!role || role === live.role || !!a.busy} onClick={() => role && a.setRole(live, role)}>Save</button>
+                </div>
+                <span className="hint">School and college admins share the <span className="mono">school</span> role.</span>
+              </div>
+              <div className="field">
+                <label>Institution</label>
+                <div className="row">
+                  <select className="select" value={inst} onChange={(e) => setInst(e.target.value)}>
+                    <option value="">No institution</option>
+                    {institutions.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
+                  </select>
+                  <button className="btn btn-soft btn-sm" disabled={inst === (live.institution_id || '') || !!a.busy} onClick={() => a.setInstitution(live, inst || null, instMap.get(inst)?.name)}>Save</button>
+                </div>
+              </div>
+            </div>
+
+            <div className="row row-wrap">
+              {status !== 'active' && <button className="btn btn-primary btn-sm" disabled={!!a.busy} onClick={() => a.setUserStatus(live, 'active')}><CheckCircle2 size={14} /> Activate</button>}
+              {status === 'active' && <button className="btn btn-secondary btn-sm" disabled={!!a.busy} onClick={() => a.setUserStatus(live, 'inactive')}><Power size={14} /> Deactivate</button>}
+              {status !== 'suspended' && <button className="btn btn-danger btn-sm" disabled={!!a.busy} onClick={() => a.setUserStatus(live, 'suspended')}><Ban size={14} /> Suspend</button>}
+              <button className="btn btn-secondary btn-sm" disabled={linkBusy || !live.email} onClick={genLink}><KeyRound size={14} /> {linkBusy ? 'Generating…' : 'Password reset link'}</button>
+            </div>
+            {link && <CopyField value={link} onCopied={() => toast('success', 'Link copied')} />}
+          </>
+        )}
+      </div>
+    </Modal>
+  );
+}

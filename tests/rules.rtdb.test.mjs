@@ -1,0 +1,30 @@
+const NS = 'demo-sbt-default-rtdb', BASE = 'http://127.0.0.1:9000';
+const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+const tok = (uid, claims) => uid ? `${b64({alg:'none',typ:'JWT'})}.${b64({ sub: uid, user_id: uid, uid, iat: Math.floor(Date.now()/1000), exp: Math.floor(Date.now()/1000)+3600, aud:'demo-sbt', iss:'https://securetoken.google.com/demo-sbt', ...claims })}.` : null;
+async function req(method, path, uid, claims, body) {
+  const h = { 'Content-Type': 'application/json' };
+  let q = '';
+  if (uid === 'owner') h.Authorization = 'Bearer owner'; else if (uid) q = '&auth=' + tok(uid, claims);
+  const r = await fetch(`${BASE}/${path}.json?ns=${NS}${q}`, { method, headers: h, body: body ? JSON.stringify(body) : undefined });
+  return r.status;
+}
+import { readFileSync } from 'fs';
+let s = await fetch(`${BASE}/.settings/rules.json?ns=${NS}`, { method: 'PUT', headers: { Authorization: 'Bearer owner' }, body: readFileSync(new URL('../database.rules.json', import.meta.url),'utf8') });
+console.log('rules load', s.status, s.status !== 200 ? await s.text() : '');
+await req('PUT', 'bus_locations/b1', 'owner', null, { latitude: 1, longitude: 2, institution_id: 'SCH-A' });
+const A = { role: 'admin' }, S = { role: 'school', institution_id: 'SCH-A' }, D = { role: 'driver', institution_id: 'SCH-A' }, DB = { role: 'driver', institution_id: 'SCH-B' };
+let pass=0, fail=0;
+const t = async (name, p, ok) => { const st = await p; const good = ok ? st === 200 : st !== 200; good ? pass++ : fail++; console.log(good ? '✓' : '✗', name, st); };
+await t('RTDB admin reads all bus_locations', req('GET','bus_locations','admin1',A), true);
+await t('RTDB school cannot read all bus_locations', req('GET','bus_locations','school1',S), false);
+await t('RTDB driver reads own-inst bus', req('GET','bus_locations/b1','driver1',D), true);
+await t('RTDB other-inst driver cannot read bus', req('GET','bus_locations/b1','driverB',DB), false);
+await t('RTDB driver writes own-inst location', req('PUT','bus_locations/b1','driver1',D,{ latitude: 23.2, longitude: 77.4, institution_id:'SCH-A', updated_at: Date.now() }), true);
+await t('RTDB other-inst driver cannot hijack bus', req('PUT','bus_locations/b1','driverB',DB,{ latitude: 1, longitude: 1, institution_id:'SCH-B' }), false);
+await t('RTDB invalid latitude rejected', req('PUT','bus_locations/b1','driver1',D,{ latitude: 200, longitude: 1, institution_id:'SCH-A' }), false);
+await t('RTDB driver raises SOS', req('PUT','sos_alerts/s1','driver1',D,{ driver_id:'driver1', institution_id:'SCH-A', status:'active' }), true);
+await t('RTDB driver cannot spoof SOS for another driver', req('PUT','sos_alerts/s2','driver1',D,{ driver_id:'x', institution_id:'SCH-A', status:'active' }), false);
+await t('RTDB anon cannot read SOS', req('GET','sos_alerts',null,null), false);
+await t('RTDB admin reads SOS', req('GET','sos_alerts','admin1',A), true);
+await t('RTDB root write blocked', req('PUT','hack','admin1',A,{a:1}), false);
+console.log(`RTDB: ${pass} passed, ${fail} failed`);

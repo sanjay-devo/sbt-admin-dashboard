@@ -1,0 +1,92 @@
+# SBT — Main Admin Web Dashboard
+
+Production-ready **Main Admin** dashboard for **SBT (School Bus Tracker)**. The platform owner manages every school and college, their administrators, users, buses, trips, SOS alerts and notifications from one place.
+
+> Only the Main Admin web dashboard lives here. School, driver and student experiences are in the separate **Kotlin Android app**. Both use the same Firebase project: **`school-bus-tracker-app-sanjay`**.
+
+## Stack
+
+| Layer | Tech |
+|---|---|
+| Web | React 19 + TypeScript + Vite, React Router, lucide icons (no UI framework, custom design system) |
+| Auth | Firebase Authentication (email/password) + custom claims |
+| Permanent data | Cloud Firestore |
+| Live data | Firebase Realtime Database (`bus_locations`, `active_trips`, `driver_status`, `sos_alerts`) |
+| Trusted backend | Cloud Functions v2 (Node 22, Admin SDK) — every privileged operation |
+| Push | Firebase Cloud Messaging (sent only from Cloud Functions) |
+| Maps | Google Maps JavaScript API |
+| Files | Firebase Storage (institution logos) |
+
+## Features (PRD map)
+
+| PRD § | Where |
+|---|---|
+| 3 Admin auth: login, forgot password, persistence, logout, validation, admin-only | `src/pages/Login.tsx`, `ForgotPassword.tsx`, `src/context/AuthContext.tsx`, `adminRecordLogin` |
+| 4 Overview: 8 stat cards (Firestore aggregation counts), recent institutions/users, live map, active trips, SOS, activity, notifications, quick actions, date + institution filters | `src/pages/Overview.tsx` |
+| 5 Institutions: searchable/filterable table, add (logo, auto ID, optional admin invite), edit, activate/deactivate/suspend, CSV | `Institutions.tsx`, `InstitutionForm.tsx`, `functions/src/institutions.ts` |
+| 6 Institution details: tabs Overview / Administrators / Users / Buses / Routes / Trips / Activity, notification history | `InstitutionDetail.tsx` |
+| 7 User management: search, role/institution/status/approval filters, approve/reject, activate/suspend, change role, change institution, last login | `Users.tsx`, `UserModal.tsx`, `functions/src/users.ts` |
+| 8 School administrators: invite, assign/reassign, view, activate/deactivate access, secure reset link | `SchoolAdmins.tsx`, `InviteAdminModal.tsx` |
+| 9 Live tracking: RTDB listeners, efficient marker diffing, driver/institution/reg no/speed/trip status/last GPS, search & filters, bus details | `LiveTracking.tsx`, `BusMap.tsx` |
+| 10 Trips: active/completed/cancelled tabs, search/filter, detail page with live map and route path | `Trips.tsx`, `TripDetail.tsx` |
+| 11 SOS: realtime alerts, map, details, acknowledge, resolve (note required) — never silently dismissed; sound + toast on new alert | `SosAlerts.tsx`, `functions/src/sos.ts` |
+| 12 Notifications: all institutions / selected institutions / selected users / user groups, type, history, delivery + failure counts | `Notifications.tsx`, `functions/src/notifications.ts` |
+| 13 Reports: institution-wise counts, active vs inactive, trips, emergencies, registrations, date filters, CSV, limitation notices | `Reports.tsx` |
+| 14 Settings: platform info & config, admin profile, change password, notification prefs, map defaults, appearance, logout | `Settings.tsx`, `functions/src/settings.ts` |
+| 15 Navigation: collapsible sidebar, mobile drawer, profile + logout at bottom | `src/components/Layout.tsx` |
+| 17 Security | `firestore.rules`, `database.rules.json`, `storage.rules`, Cloud Functions |
+| 18 Design system (light + dark) | `src/styles/global.css` |
+
+## Setup
+
+### 1. Prerequisites
+- Node 22+, `npm i -g firebase-tools`, `firebase login`
+- Firebase project on the **Blaze** plan (required for Cloud Functions)
+
+### 2. Firebase Console checklist
+1. **Realtime Database — re-enable it.** As of Dec 2026 the instance `school-bus-tracker-app-sanjay-default-rtdb` responds *"has been deactivated"*. Open Console → Realtime Database and reactivate it (or create the default instance), otherwise live tracking/SOS cannot work.
+2. **Authentication** → enable *Email/Password*.
+3. **Firestore** → create database (note its location; set `FIRESTORE_REGION` in `functions/src/config.ts` to match, e.g. `asia-south1` or `us-central1` for `nam5`).
+4. **Storage** → enable (for institution logos).
+5. **Google Maps** → in Google Cloud Console enable *Maps JavaScript API*, create a browser key restricted to your hosting domain(s).
+
+### 3. Configure the web app
+```bash
+cp .env.example .env      # Firebase web config is prefilled; add VITE_GOOGLE_MAPS_API_KEY
+npm install
+```
+
+### 4. Deploy backend (rules, indexes, functions)
+```bash
+cd functions && npm install && cd ..
+firebase deploy --only firestore,database,storage,functions
+```
+
+### 5. Create the first Main Admin (local script, never in the browser)
+```bash
+# Console → Project settings → Service accounts → Generate new private key (keep it OUT of git)
+export GOOGLE_APPLICATION_CREDENTIALS=/absolute/path/service-account.json
+cd functions && node scripts/create-admin.mjs you@example.com "Your Name"
+```
+This sets the `admin` custom claim + `/users/{uid}` doc. If the account is new it prints a password-setup link. There is **no public admin registration**.
+
+### 6. Run / deploy the website
+```bash
+npm run dev          # http://localhost:5173
+npm run build        # outputs dist/
+firebase deploy --only hosting
+```
+
+## Security model
+- **Role verification:** the dashboard admits a user only if the server-set custom claim `role == "admin"` (or the server-protected `/users/{uid}.role`) says so. Users can never write their own `role`, `status`, `approval_status`, `institution_id` (enforced by Firestore rules).
+- **Privileged operations** (create/edit institutions, status changes, roles, approvals, invitations, password reset links, notifications, SOS updates, settings) run only in Cloud Functions, which re-verify the caller is an active Main Admin and validate every input.
+- **Isolation:** every institution-scoped document carries `institution_id`; rules restrict school/driver/student access to their own institution, and block members of inactive/suspended institutions.
+- **Claims sync:** functions keep `role`, `institution_id`, `institution_type` claims in sync (used by Realtime Database and Storage rules) and revoke sessions when access changes.
+- **Secrets:** no Admin SDK keys, private keys or FCM server credentials exist in frontend code. `.gitignore` excludes service-account files.
+- **Accounts are disabled, not deleted**, when suspended/deactivated/rejected — data is preserved.
+
+## Data contract with the Android app
+See [`docs/FIREBASE_SCHEMA.md`](docs/FIREBASE_SCHEMA.md) — the Android app must use the same collection/paths and snake_case field names.
+
+## Testing
+See [`docs/TESTING.md`](docs/TESTING.md) for the security-rules test results and the manual QA checklist.

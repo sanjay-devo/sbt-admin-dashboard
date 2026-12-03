@@ -1,0 +1,9 @@
+{
+  "indexes": [
+    { "collectionGroup": "trips", "queryScope": "COLLECTION", "fields": [{ "fieldPath": "institution_id", "order": "ASCENDING" }, { "fieldPath": "start_time", "order": "DESCENDING" }] },
+    { "collectionGroup": "activity_logs", "queryScope": "COLLECTION", "fields": [{ "fieldPath": "institution_id", "order": "ASCENDING" }, { "fieldPath": "created_at", "order": "DESCENDING" }] },
+    { "collectionGroup": "notifications", "queryScope": "COLLECTION", "fields": [{ "fieldPath": "institution_ids", "arrayConfig": "CONTAINS" }, { "fieldPath": "created_at", "order": "DESCENDING" }] },
+    { "collectionGroup": "users", "queryScope": "COLLECTION", "fields": [{ "fieldPath": "institution_id", "order": "ASCENDING" }, { "fieldPath": "role", "order": "ASCENDING" }] }
+  ],
+  "fieldOverrides": []
+}

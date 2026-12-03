@@ -1,0 +1,44 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "bus_locations": {
+      ".read": "auth != null && auth.token.role === 'admin'",
+      ".indexOn": ["institution_id"],
+      "$busId": {
+        ".read": "auth != null && (auth.token.role === 'admin' || (auth.token.institution_id != null && data.child('institution_id').val() === auth.token.institution_id))",
+        ".write": "auth != null && (auth.token.role === 'admin' || (auth.token.role === 'driver' && auth.token.institution_id != null && newData.child('institution_id').val() === auth.token.institution_id && (!data.exists() || data.child('institution_id').val() === auth.token.institution_id)))",
+        ".validate": "!newData.exists() || (newData.child('latitude').isNumber() && newData.child('longitude').isNumber() && newData.child('latitude').val() >= -90 && newData.child('latitude').val() <= 90 && newData.child('longitude').val() >= -180 && newData.child('longitude').val() <= 180 && newData.child('institution_id').isString())"
+      }
+    },
+
+    "active_trips": {
+      ".read": "auth != null && auth.token.role === 'admin'",
+      ".indexOn": ["institution_id"],
+      "$tripId": {
+        ".read": "auth != null && (auth.token.role === 'admin' || (auth.token.institution_id != null && data.child('institution_id').val() === auth.token.institution_id))",
+        ".write": "auth != null && (auth.token.role === 'admin' || ((auth.token.role === 'driver' || auth.token.role === 'school') && auth.token.institution_id != null && (newData.exists() ? newData.child('institution_id').val() === auth.token.institution_id : true) && (!data.exists() || data.child('institution_id').val() === auth.token.institution_id)))",
+        ".validate": "!newData.exists() || newData.child('institution_id').isString()"
+      }
+    },
+
+    "driver_status": {
+      ".read": "auth != null && auth.token.role === 'admin'",
+      "$driverId": {
+        ".read": "auth != null && (auth.token.role === 'admin' || auth.uid === $driverId || (auth.token.institution_id != null && data.child('institution_id').val() === auth.token.institution_id))",
+        ".write": "auth != null && (auth.token.role === 'admin' || (auth.uid === $driverId && auth.token.role === 'driver'))"
+      }
+    },
+
+    "sos_alerts": {
+      ".read": "auth != null && auth.token.role === 'admin'",
+      ".indexOn": ["institution_id", "status"],
+      "$alertId": {
+        ".read": "auth != null && (auth.token.role === 'admin' || (auth.token.institution_id != null && data.child('institution_id').val() === auth.token.institution_id))",
+        ".write": "auth != null && (auth.token.role === 'admin' || (!data.exists() && newData.exists() && auth.token.role === 'driver' && newData.child('driver_id').val() === auth.uid && newData.child('institution_id').val() === auth.token.institution_id) || (data.exists() && newData.exists() && auth.token.role === 'school' && data.child('institution_id').val() === auth.token.institution_id && newData.child('institution_id').val() === data.child('institution_id').val()))",
+        ".validate": "!newData.exists() || (newData.child('institution_id').isString() && (!newData.child('status').exists() || newData.child('status').val() === 'active' || newData.child('status').val() === 'acknowledged' || newData.child('status').val() === 'resolved'))"
+      }
+    }
+  }
+}

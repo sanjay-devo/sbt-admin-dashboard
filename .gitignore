@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.env
+.env.local
+.env.*.local
+*.log
+.DS_Store
+.firebase/
+functions/lib/
+functions/node_modules/
+service-account*.json
+*-firebase-adminsdk-*.json
+*.tsbuildinfo
+tests/node_modules/
