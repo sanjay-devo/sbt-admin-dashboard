@@ -3,7 +3,7 @@
 ## Android ⇄ backend connection update — 3 Dec 2026 (Emulator Suite, project `demo-sbt`, Java 21, Node 22)
 | suite | result |
 |---|---|
-| `tests/rules.firestore.test.mjs` | **86 / 86 passed** |
+| `tests/rules.firestore.test.mjs` | **87 / 87 passed** (incl. the web `/register` doc shape) |
 | `tests/rules.rtdb.test.mjs` | **40 / 40 passed** |
 | `tests/functions.e2e.test.mjs` (auth + firestore + database + functions emulators) | **52 / 52 passed** |
 | `functions`: `tsc` | OK |

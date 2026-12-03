@@ -9,6 +9,7 @@ import Layout from './components/Layout';
 import { Loading } from './components/ui';
 import Login from './pages/Login';
 import ForgotPassword from './pages/ForgotPassword';
+import Register from './pages/Register';
 
 const Overview = lazy(() => import('./pages/Overview'));
 const Institutions = lazy(() => import('./pages/Institutions'));
@@ -43,6 +44,7 @@ export default function App() {
                 <Routes>
                   <Route path="/login" element={<Login />} />
                   <Route path="/forgot-password" element={<ForgotPassword />} />
+                  <Route path="/register" element={<Register />} />
                   <Route element={<Protected><Layout /></Protected>}>
                     <Route index element={<Overview />} />
                     <Route path="institutions" element={<Institutions />} />

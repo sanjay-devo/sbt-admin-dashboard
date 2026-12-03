@@ -79,6 +79,8 @@ const n5 = env.authenticatedContext('new5', {});
 await t('self-register with requested name only (id null)', assertSucceeds(setDoc(doc(n5.firestore(), 'users/new5'), { ...reg, uid: 'new5', requested_institution_id: null, requested_institution_name: 'Not listed College' })));
 const n4 = env.authenticatedContext('new4', {});
 await t('self-register cannot preset institution_id', assertFails(setDoc(doc(n4.firestore(), 'users/new4'), { ...reg, uid: 'new4', institution_id: 'SCH-A' })));
+const n6 = env.authenticatedContext('new6', {});
+await t('web /register doc (institution_id/type null) allowed', assertSucceeds(setDoc(doc(n6.firestore(), 'users/new6'), { uid: 'new6', name: 'Web', email: 'w@x.in', phone: '', role: 'user', status: 'active', approval_status: 'pending', is_institution_admin: false, institution_id: null, institution_type: null, created_at: serverTimestamp() })));
 await t('self-register cannot preset approved', assertFails(setDoc(doc(n4.firestore(), 'users/new4'), { ...reg, uid: 'new4', approval_status: 'approved' })));
 await t('self-register cannot preset assigned_bus_id', assertFails(setDoc(doc(n4.firestore(), 'users/new4'), { ...reg, uid: 'new4', assigned_bus_id: 'b1' })));
 await t('self-register cannot set is_institution_admin', assertFails(setDoc(doc(n4.firestore(), 'users/new4'), { ...reg, uid: 'new4', is_institution_admin: true })));

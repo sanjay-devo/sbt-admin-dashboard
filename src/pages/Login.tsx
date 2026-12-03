@@ -69,7 +69,7 @@ export default function Login() {
           <button className="btn btn-primary btn-block" disabled={busy}>{busy ? <><span className="spinner" style={{ width: 16, height: 16, borderTopColor: 'var(--on-primary)' }} /> Signing in…</> : 'Sign in'}</button>
         </form>
         <div className="row caption" style={{ justifyContent: 'center', marginTop: 16 }}>
-          <ShieldCheck size={14} /> Restricted to Main Admin accounts. No public registration.
+          <ShieldCheck size={14} /> Main Admin access is granted separately. <Link to="/register" className="small" style={{ color: "var(--text)" }}>Create account</Link>
         </div>
       </div>
     </div>

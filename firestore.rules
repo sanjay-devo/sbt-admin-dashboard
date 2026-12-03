@@ -77,14 +77,23 @@ service cloud.firestore {
             && resource.data.get('requested_institution_id', null) != null
             && member(resource.data.get('requested_institution_id', null)));
 
-      // Self-registration from the Android app: always role `user`, pending approval, no privileged/assignment fields.
+      // Self-registration (Android app and the web /register page): always role `user`, pending approval, no privileged/assignment fields.
       allow create: if signedIn() && request.auth.uid == uid
         && request.resource.data.get('role', '') == 'user'
         && request.resource.data.get('approval_status', '') == 'pending'
         && request.resource.data.get('status', 'active') == 'active'
         && request.resource.data.get('is_institution_admin', false) == false
         && request.resource.data.get('uid', uid) == uid
-        && !request.resource.data.keys().hasAny(['institution_id', 'institution_type', 'approved_by', 'approval_updated_at'].concat(assignmentFields()))
+        // Privileged / assignment fields must be absent or null (the web /register page writes institution_id: null).
+        && request.resource.data.get('institution_id', null) == null
+        && request.resource.data.get('institution_type', null) == null
+        && request.resource.data.get('approved_by', null) == null
+        && request.resource.data.get('approval_updated_at', null) == null
+        && request.resource.data.get('assigned_bus_id', null) == null
+        && request.resource.data.get('assigned_route_id', null) == null
+        && request.resource.data.get('pickup_stop', null) == null
+        && request.resource.data.get('drop_stop', null) == null
+        && request.resource.data.get('pickup_stop_index', null) == null
         && (request.resource.data.get('requested_institution_id', null) == null || request.resource.data.requested_institution_id is string)
         && fcmTokensOk(request.resource.data);
 

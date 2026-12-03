@@ -69,7 +69,7 @@ firebase deploy --only firestore,database,storage,functions
 export GOOGLE_APPLICATION_CREDENTIALS=/absolute/path/service-account.json
 cd functions && node scripts/create-admin.mjs you@example.com "Your Name"
 ```
-This sets the `admin` custom claim + `/users/{uid}` doc. If the account is new it prints a password-setup link. There is **no public admin registration**.
+This sets the `admin` custom claim + `/users/{uid}` doc. If the account is new it prints a password-setup link. The `/register` page creates a standard `user` account with pending approval. It never grants admin access. To promote an account, update `users/{uid}.role` to `admin` in Firestore Console; on the next login the trusted Cloud Function synchronizes the Firebase Auth custom claim. Never change the role from client-side code.
 
 ### 6. Run / deploy the website
 ```bash
