@@ -1,0 +1,1 @@
+import{r as e,t}from"./react-CpVUTzhX.js";import{m as n}from"./index-CZ8mJvfW.js";var r=t();function i(){return(0,r.jsx)(n,{title:`Page not found`,text:`The page you're looking for doesn't exist.`,action:(0,r.jsx)(e,{to:`/`,className:`btn btn-primary`,children:`Go to overview`})})}export{i as default};
