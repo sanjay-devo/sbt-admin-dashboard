@@ -6,7 +6,7 @@ import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { auth, db, configMissing } from '../lib/firebase';
 import { Alert, Field } from '../components/ui';
 
-const EMAIL_RE = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function registrationError(error: unknown): string {
   const code = (error as { code?: string })?.code || '';
