@@ -15,6 +15,7 @@ export const onSosCreated = onValueCreated({ ref: '/sos_alerts/{alertId}', regio
     institution_id: institutionId,
     bus_id: (v.bus_id ?? v.busId ?? null) as string | null,
     driver_id: (v.driver_id ?? v.driverId ?? null) as string | null,
+    driver_name: typeof (v.driver_name ?? v.driverName) === 'string' ? String(v.driver_name ?? v.driverName).slice(0, 200) : null,
     trip_id: (v.trip_id ?? v.tripId ?? null) as string | null,
     latitude: num(v.latitude ?? v.lat),
     longitude: num(v.longitude ?? v.lng),
@@ -24,7 +25,8 @@ export const onSosCreated = onValueCreated({ ref: '/sos_alerts/{alertId}', regio
     raised_at_ms: num(v.created_at ?? v.timestamp) ?? Date.now(),
   };
   await db.doc(`sos_alerts/${id}`).set(record, { merge: true });
-  if (!v.status) await event.data.ref.update({ status: 'active' });
+  // Use the module's pinned RTDB instance (event.data.ref would initialise a second instance → FATAL in the emulator).
+  if (!v.status) await rtdb.ref(`sos_alerts/${id}`).update({ status: 'active' });
   await logActivity(null, 'sos_raised', { institution_id: institutionId, target_type: 'sos_alert', target_id: id });
 
   const prefs = await db.doc('settings/notifications').get();
@@ -32,14 +34,20 @@ export const onSosCreated = onValueCreated({ ref: '/sos_alerts/{alertId}', regio
   const recipients = await adminRecipients();
   if (institutionId) {
     const s = await db.collection('users').where('institution_id', '==', institutionId).where('role', '==', 'school').get();
-    s.docs.forEach((d) => recipients.push({ uid: d.id, tokens: tokensOf(d.data()) }));
+    s.docs.filter((d) => (d.get('status') ?? 'active') === 'active').forEach((d) => recipients.push({ uid: d.id, tokens: tokensOf(d.data()) }));
   }
   let busLabel = record.bus_id || 'a bus';
   if (record.bus_id) {
     const b = await db.doc(`buses/${record.bus_id}`).get();
     if (b.exists) busLabel = b.get('registration_number') || b.get('bus_number') || busLabel;
   }
-  await pushToUsers(recipients, { title: 'SOS alert', body: `Emergency raised on ${busLabel}. Open SBT to respond.`, data: { type: 'sos', alert_id: id }, highPriority: true }).catch(() => undefined);
+  await db.doc(`sos_alerts/${id}`).set({ bus_number: busLabel === 'a bus' ? null : busLabel }, { merge: true }).catch(() => undefined);
+  await pushToUsers(recipients, {
+    title: 'SOS alert',
+    body: `Emergency raised on ${busLabel}${record.driver_name ? ` by ${record.driver_name}` : ''}. Open SBT to respond.`,
+    data: { type: 'sos', alert_id: id, ...(record.bus_id ? { bus_id: record.bus_id } : {}), ...(record.trip_id ? { trip_id: record.trip_id } : {}) },
+    highPriority: true, channel: 'alerts',
+  }).catch(() => undefined);
 });
 
 export const updateSosAlert = onCall(async (req) => {

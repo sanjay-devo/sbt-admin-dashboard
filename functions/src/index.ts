@@ -6,3 +6,4 @@ export { createInstitution, updateInstitution, setInstitutionStatus, inviteInsti
 export { sendNotification } from './notifications';
 export { onSosCreated, updateSosAlert } from './sos';
 export { updatePlatformSettings } from './settings';
+export { listPublicInstitutions, requestInstitution, departmentApproveUser, departmentRejectUser, departmentSetUserStatus, sendInstitutionNotification, onTripWritten, onBusWritten } from './department';

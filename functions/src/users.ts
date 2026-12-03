@@ -1,7 +1,7 @@
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { onDocumentCreated } from 'firebase-functions/v2/firestore';
 import { ACCOUNT_STATUSES, APPROVAL_STATUSES, FIRESTORE_REGION, ROLES, type Role } from './config';
-import { assertAdmin, auth, db, now, logActivity, syncClaims, str, oneOf, obj, getUserDoc, getInstitution, pushToUsers, adminRecipients } from './helpers';
+import { assertAdmin, auth, db, now, logActivity, syncClaims, str, oneOf, obj, getUserDoc, getInstitution, pushToUsers, adminRecipients, tokensOf } from './helpers';
 
 /** Main Admin: verify role server-side and stamp last_login. Also heals a missing admin claim. */
 export const adminRecordLogin = onCall(async (req) => {
@@ -55,6 +55,20 @@ export const setUserApproval = onCall(async (req) => {
   noSelf(caller.uid, uid);
   const snap = await getUserDoc(uid);
   const upd: Record<string, unknown> = { approval_status: approval, approved_by: caller.uid, approval_updated_at: now(), updated_at: now() };
+  // Android self-registrations arrive as role `user` (no dashboard). Approving one assigns its real role + institution
+  // in the same step: `role` (driver|student|school) is required; institution defaults to the one the user requested.
+  let role = (snap.get('role') as string | undefined) ?? null;
+  let instId = (snap.get('institution_id') as string | undefined) ?? null;
+  let instType = (snap.get('institution_type') as string | undefined) ?? null;
+  if (approval === 'approved' && (role === 'user' || data.role !== undefined)) {
+    role = oneOf(data.role, ['driver', 'student', 'school'] as const, 'role');
+    const wanted = (data.institution_id as string | undefined) || instId || (snap.get('requested_institution_id') as string | undefined) || null;
+    if (!wanted) throw new HttpsError('failed-precondition', 'Choose an institution for this user before approving.');
+    const inst = await getInstitution(str(wanted, 'institution_id'));
+    instId = inst.id; instType = (inst.get('institution_type') as string) ?? null;
+    Object.assign(upd, { role, institution_id: instId, institution_type: instType, is_institution_admin: role === 'school' });
+  }
+  if (approval === 'approved' && (!role || role === 'user')) throw new HttpsError('failed-precondition', 'Choose a role (driver or student) before approving.');
   if (approval === 'rejected') upd.status = 'inactive';
   if (approval === 'approved' && snap.get('status') !== 'suspended') upd.status = 'active';
   await snap.ref.update(upd);
@@ -62,10 +76,11 @@ export const setUserApproval = onCall(async (req) => {
   await auth.updateUser(uid, { disabled }).catch((e) => { if (e.code !== 'auth/user-not-found') throw e; });
   if (approval === 'approved') {
     // Approval is when the user's role/institution become trusted claims (used by RTDB rules).
-    await syncClaims(uid, { role: snap.get('role') ?? null, institution_id: snap.get('institution_id') ?? null, institution_type: snap.get('institution_type') ?? null });
+    await syncClaims(uid, { role: (role as Role) ?? null, institution_id: role === 'admin' ? null : instId, institution_type: role === 'admin' ? null : instType });
+    await pushToUsers([{ uid, tokens: tokensOf(snap.data() || {}) }], { title: 'Access approved', body: 'Your SBT account has been approved.', data: { type: 'assignment' }, channel: 'general' }).catch(() => undefined);
   }
   if (approval === 'rejected') await auth.revokeRefreshTokens(uid).catch(() => undefined);
-  await logActivity(caller, `registration_${approval}`, { institution_id: snap.get('institution_id') ?? null, target_type: 'user', target_id: uid, details: { email: snap.get('email'), role: snap.get('role') } });
+  await logActivity(caller, `registration_${approval}`, { institution_id: snap.get('institution_id') ?? null, target_type: 'user', target_id: uid, details: { email: snap.get('email'), role } });
   return { ok: true };
 });
 
@@ -157,11 +172,19 @@ export const onUserCreated = onDocumentCreated({ document: 'users/{uid}', region
 
   const approval = (fix.approval_status as string) ?? d.approval_status;
   if (approval === 'pending') {
-    await logActivity(null, 'registration_pending', { institution_id: d.institution_id ?? null, target_type: 'user', target_id: snap.id, details: { role: d.role ?? null } });
+    const requested = (d.institution_id ?? d.requested_institution_id ?? null) as string | null;
+    await logActivity(null, 'registration_pending', { institution_id: requested, target_type: 'user', target_id: snap.id, details: { role: d.role ?? null, requested_institution_name: d.requested_institution_name ?? null } });
     const prefs = await db.doc('settings/notifications').get();
     if (prefs.exists ? prefs.get('notify_on_user_registration') !== false : true) {
-      const admins = await adminRecipients();
-      await pushToUsers(admins, { title: 'New registration awaiting approval', body: `${d.name || d.email || 'A user'} registered as ${d.role || 'user'}.`, data: { type: 'registration', uid: snap.id } }).catch(() => undefined);
+      const recipients = await adminRecipients();
+      // The requested institution's Department (role `school`) approves from the Android app.
+      if (requested && typeof requested === 'string' && !requested.includes('/')) {
+        const dep = await db.collection('users').where('institution_id', '==', requested).where('role', '==', 'school').get();
+        dep.docs.filter((u) => (u.get('status') ?? 'active') === 'active').forEach((u) => recipients.push({ uid: u.id, tokens: tokensOf(u.data()) }));
+      }
+      const who = d.name || d.email || 'A user';
+      const body = d.role === 'user' || !d.role ? `${who} registered and is waiting for approval${d.requested_institution_name ? ` (${d.requested_institution_name})` : ''}.` : `${who} registered as ${d.role}.`;
+      await pushToUsers(recipients, { title: 'New registration awaiting approval', body, data: { type: 'registration', uid: snap.id }, channel: 'general' }).catch(() => undefined);
     }
   }
 });

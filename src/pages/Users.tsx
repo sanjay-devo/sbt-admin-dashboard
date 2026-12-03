@@ -52,8 +52,10 @@ export default function UsersPage() {
   const cols: Column<UserDoc>[] = [
     { key: 'n', label: 'User', render: (u) => <div className="row" style={{ minWidth: 200 }}><Avatar name={u.name} src={u.photo_url} /><div style={{ minWidth: 0 }}><div className="truncate" style={{ fontWeight: 500 }}>{u.name || '—'}</div><div className="caption truncate">{u.email || u.id}</div></div></div> },
     { key: 'p', label: 'Phone', render: (u) => <span className="nowrap">{u.phone || '—'}</span> },
-    { key: 'r', label: 'Role', render: (u) => <span className="badge plain">{cap(u.role)}</span> },
-    { key: 'i', label: 'Institution', render: (u) => <span className="truncate" style={{ display: 'inline-block', maxWidth: 180 }}>{instMap.get(u.institution_id || '')?.name || (u.institution_id ? u.institution_id : '—')}</span> },
+    { key: 'r', label: 'Role', render: (u) => <span className="badge plain">{u.role === 'user' ? 'New (unassigned)' : u.role === 'school' ? 'Department' : cap(u.role)}</span> },
+    { key: 'i', label: 'Institution', render: (u) => u.institution_id || !(u.requested_institution_id || u.requested_institution_name)
+      ? <span className="truncate" style={{ display: 'inline-block', maxWidth: 180 }}>{instMap.get(u.institution_id || '')?.name || (u.institution_id ? u.institution_id : '—')}</span>
+      : <span className="truncate caption" style={{ display: 'inline-block', maxWidth: 180 }} title="Requested at registration">Requested: {instMap.get(u.requested_institution_id || '')?.name || u.requested_institution_name || u.requested_institution_id}</span> },
     { key: 'a', label: 'Approval', render: (u) => <StatusBadge value={u.approval_status || 'approved'} /> },
     { key: 's', label: 'Status', render: (u) => <StatusBadge value={u.status || 'active'} /> },
     { key: 'c', label: 'Registered', render: (u) => <span className="nowrap">{fmtDate(u.created_at)}</span> },
@@ -62,7 +64,7 @@ export default function UsersPage() {
       key: 'x', label: '', align: 'right', render: (u) => (
         <div className="actions" onClick={(e) => e.stopPropagation()}>
           {u.approval_status === 'pending' && u.id !== me?.uid && <>
-            <button className="btn btn-ghost btn-icon" title="Approve" disabled={!!a.busy} onClick={() => a.setApproval(u, 'approved')}><CheckCircle2 size={16} style={{ color: 'var(--success)' }} /></button>
+            <button className="btn btn-ghost btn-icon" title={u.role === 'user' ? 'Approve (choose role)' : 'Approve'} disabled={!!a.busy} onClick={() => (u.role === 'user' ? setOpen(u) : a.setApproval(u, 'approved'))}><CheckCircle2 size={16} style={{ color: 'var(--success)' }} /></button>
             <button className="btn btn-ghost btn-icon" title="Reject" disabled={!!a.busy} onClick={() => a.setApproval(u, 'rejected')}><XCircle size={16} style={{ color: 'var(--danger)' }} /></button>
           </>}
           <button className="btn btn-ghost btn-icon" title="View profile" onClick={() => setOpen(u)}><Eye size={16} /></button>
@@ -73,12 +75,13 @@ export default function UsersPage() {
 
   const exportCsv = () => downloadCsv(`users-${new Date().toISOString().slice(0, 10)}`, rows.map((u) => ({
     uid: u.id, name: u.name, email: u.email, phone: u.phone, role: u.role, institution_id: u.institution_id, institution: instMap.get(u.institution_id || '')?.name,
+    requested_institution: u.requested_institution_id ? (instMap.get(u.requested_institution_id)?.name || u.requested_institution_id) : (u.requested_institution_name || ''),
     institution_type: u.institution_type, approval_status: u.approval_status || 'approved', status: u.status || 'active', created_at: fmtDateTime(u.created_at), last_login: fmtDateTime(u.last_login),
   })));
 
   return (
     <>
-      <PageHead title="User Management" sub="All admins, school admins, drivers and students across the platform" actions={<button className="btn btn-secondary" onClick={exportCsv} disabled={!rows.length}><Download size={16} /> Export CSV</button>} />
+      <PageHead title="User Management" sub="All admins, departments (school/college admins), drivers, students and new Android registrations" actions={<button className="btn btn-secondary" onClick={exportCsv} disabled={!rows.length}><Download size={16} /> Export CSV</button>} />
       <div className="grid grid-4 section">
         <Stat label="Total users" value={usersLoading ? null : users.length} sub={usersTruncated ? 'First 5,000 loaded' : undefined} />
         <Stat label="Pending approval" value={usersLoading ? null : pending} onClick={() => setApproval('pending')} />
@@ -87,7 +90,7 @@ export default function UsersPage() {
       </div>
       <div className="toolbar">
         <SearchInput value={q} onChange={setQ} placeholder="Search name, email, phone" />
-        <select className="select" value={role} onChange={(e) => setRole(e.target.value)} aria-label="Role"><option value="">All roles</option>{ROLES.map((r) => <option key={r} value={r}>{cap(r)}</option>)}</select>
+        <select className="select" value={role} onChange={(e) => setRole(e.target.value)} aria-label="Role"><option value="">All roles</option>{ROLES.map((r) => <option key={r} value={r}>{r === 'user' ? 'Unassigned (new)' : r === 'school' ? 'School / college admin' : cap(r)}</option>)}</select>
         <select className="select" value={inst} onChange={(e) => setInst(e.target.value)} aria-label="Institution"><option value="">All institutions</option><option value="__none">No institution</option>{institutions.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</select>
         <select className="select" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status"><option value="">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option><option value="suspended">Suspended</option></select>
         <select className="select" value={approval} onChange={(e) => setApproval(e.target.value)} aria-label="Approval"><option value="">Any approval</option><option value="pending">Pending</option><option value="approved">Approved</option><option value="rejected">Rejected</option></select>

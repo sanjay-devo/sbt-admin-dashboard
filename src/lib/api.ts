@@ -55,7 +55,7 @@ export const api = {
   setAdminAccess: call<{ uid: string; enabled: boolean }, { ok: true }>('setAdminAccess'),
   generatePasswordResetLink: call<{ uid: string }, { link: string; email: string }>('generatePasswordResetLink'),
   setUserStatus: call<{ uid: string; status: AccountStatus }, { ok: true }>('setUserStatus'),
-  setUserApproval: call<{ uid: string; approval_status: ApprovalStatus }, { ok: true }>('setUserApproval'),
+  setUserApproval: call<{ uid: string; approval_status: ApprovalStatus; role?: Role; institution_id?: string | null }, { ok: true }>('setUserApproval'),
   setUserRole: call<{ uid: string; role: Role }, { ok: true }>('setUserRole'),
   setUserInstitution: call<{ uid: string; institution_id: string | null }, { ok: true }>('setUserInstitution'),
   sendNotification: call<

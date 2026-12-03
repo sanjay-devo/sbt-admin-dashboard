@@ -1,5 +1,5 @@
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
-import { assertAdmin, db, now, logActivity, str, oneOf, obj, tokensOf, pushToUsers } from './helpers';
+import { assertAdmin, db, now, logActivity, str, oneOf, obj, tokensOf, pushToUsers, channelForType, appDataType } from './helpers';
 
 const AUDIENCES = ['all_institutions', 'selected_institutions', 'selected_users', 'user_group'] as const;
 const TYPES = ['general', 'announcement', 'alert', 'maintenance', 'emergency'] as const;
@@ -70,7 +70,7 @@ export const sendNotification = onCall({ timeoutSeconds: 300, memory: '512MiB' }
     if (users.some((u) => u.tokens.length)) {
       const timeoutMs = Number(process.env.PUSH_TIMEOUT_MS) || 120000;
       result = await Promise.race([
-        pushToUsers(users, { title, body: message, data: { type, notification_id: ref.id }, highPriority: type === 'emergency' || type === 'alert' }),
+        pushToUsers(users, { title, body: message, data: { type: appDataType(type), notification_type: type, notification_id: ref.id }, highPriority: type === 'emergency' || type === 'alert', channel: channelForType(type) }),
         new Promise<never>((_, rej) => setTimeout(() => rej(new Error(`FCM did not respond within ${timeoutMs / 1000}s`)), timeoutMs)),
       ]);
       status = result.failure === 0 ? 'sent' : result.success === 0 ? 'failed' : 'partial';

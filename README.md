@@ -57,6 +57,7 @@ npm install
 ```
 
 ### 4. Deploy backend (rules, indexes, functions)
+Deploy all three together whenever the Android app is updated (new rules depend on the `onBusWritten` function).
 ```bash
 cd functions && npm install && cd ..
 firebase deploy --only firestore,database,storage,functions
@@ -86,10 +87,25 @@ firebase deploy --only hosting
 - **Accounts are disabled, not deleted**, when suspended/deactivated/rejected — data is preserved.
 
 ## Data contract with the Android app
-See [`docs/FIREBASE_SCHEMA.md`](docs/FIREBASE_SCHEMA.md) — the Android app must use the same collection/paths and snake_case field names.
+See [`docs/FIREBASE_SCHEMA.md`](docs/FIREBASE_SCHEMA.md) — the Android app must use the same collection/paths and snake_case field names. In short:
+- **Roles:** `admin` (this website) · `school` (= the app's **Department**, school or college) · `driver` · `student` · `user` (fresh registration, pending).
+- **Registration:** the app creates `users/{uid}` as `role:"user", approval_status:"pending"` with a `requested_institution_id` picked from `listPublicInstitutions()`. It appears instantly under **Users → Pending approval** here (column *Requested: …*); approve it *as* driver/student/Department in an institution, or let that institution's Department approve it in the app (`departmentApproveUser`).
+- **Department** manages only its own institution: buses, routes, `student_assignments`, and the assignment fields (`assigned_bus_id`, `assigned_route_id`, `pickup_stop`, `drop_stop`) + active/inactive of its own drivers/students.
+- **Drivers** stream `bus_locations`, `active_trips`, `driver_status` and raise `sos_alerts` in Realtime Database for their assigned bus only (checked via the server-written `/bus_assignments` mirror). SOS raised in the app shows up on **SOS Alerts** here in real time and is mirrored to Firestore.
+- **Push:** FCM channel ids `trips`, `alerts`, `announcements`, `general`.
 
 ## Testing
-See [`docs/TESTING.md`](docs/TESTING.md) for the security-rules test results and the manual QA checklist.
+See [`docs/TESTING.md`](docs/TESTING.md) for results. Run locally (Java 21 + Node 22):
+```bash
+cd tests && npm install && cd ..
+# security rules (Firestore + RTDB)
+npx --prefix tests firebase emulators:exec --only firestore,database --project demo-sbt \
+  "node tests/rules.firestore.test.mjs && node tests/rules.rtdb.test.mjs"
+# Cloud Functions end-to-end (self-bootstraps the Main Admin in the Auth emulator)
+(cd functions && npm run build) && echo PUSH_TIMEOUT_MS=3000 > functions/.env.local
+npx --prefix tests firebase emulators:exec --only auth,firestore,database,functions --project demo-sbt "node tests/functions.e2e.test.mjs"
+```
+Behind an HTTP proxy, unset `HTTP_PROXY`/`HTTPS_PROXY` for the emulator run.
 
 ## Live preview (GitHub Pages)
 `.github/workflows/deploy-pages.yml` builds and publishes the dashboard on every push to `main`:

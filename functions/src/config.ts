@@ -12,7 +12,8 @@ export const FIRESTORE_REGION = 'asia-south1';
 
 setGlobalOptions({ region: REGION, maxInstances: 10 });
 
-export const ROLES = ['admin', 'school', 'driver', 'student'] as const;
+/** Stored roles. `school` = school/college department (the Android app calls it "Department"). `user` = fresh self-registration awaiting assignment (not a dashboard role). */
+export const ROLES = ['admin', 'school', 'driver', 'student', 'user'] as const;
 export type Role = (typeof ROLES)[number];
 export const ACCOUNT_STATUSES = ['active', 'inactive', 'suspended'] as const;
 export const APPROVAL_STATUSES = ['pending', 'approved', 'rejected'] as const;

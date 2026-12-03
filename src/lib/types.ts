@@ -2,8 +2,9 @@
 // Timestamps may arrive as Firestore Timestamp, epoch millis or ISO string (Android compatibility).
 export type TimeValue = { toDate: () => Date } | { seconds: number; nanoseconds?: number } | number | string | null | undefined;
 
-export type Role = 'admin' | 'school' | 'driver' | 'student';
-export const ROLES: Role[] = ['admin', 'school', 'driver', 'student'];
+// `school` = school/college department ("Department" in the Android app). `user` = new self-registration awaiting assignment.
+export type Role = 'admin' | 'school' | 'driver' | 'student' | 'user';
+export const ROLES: Role[] = ['admin', 'school', 'driver', 'student', 'user'];
 export type InstitutionType = 'school' | 'college';
 export type AccountStatus = 'active' | 'inactive' | 'suspended';
 export type ApprovalStatus = 'pending' | 'approved' | 'rejected';
@@ -28,6 +29,12 @@ export interface UserDoc {
   fcm_token?: string;
   fcm_tokens?: string[];
   is_institution_admin?: boolean;
+  requested_institution_id?: string | null;
+  requested_institution_name?: string | null;
+  assigned_bus_id?: string | null;
+  assigned_route_id?: string | null;
+  pickup_stop?: string | null;
+  drop_stop?: string | null;
 }
 
 export interface InstitutionDoc {

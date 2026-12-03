@@ -18,6 +18,10 @@ export default function UserModal({ user, onClose }: { user: UserDoc; onClose: (
   const isSelf = me?.uid === live.id;
   const [role, setRole] = useState<Role | ''>(live.role || '');
   const [inst, setInst] = useState(live.institution_id || '');
+  // New Android registrations (role `user`) are approved *as* a role in an institution (defaults to the one requested).
+  const [asRole, setAsRole] = useState<Role>('student');
+  const [asInst, setAsInst] = useState(live.institution_id || live.requested_institution_id || '');
+  const requestedName = live.requested_institution_id ? (instMap.get(live.requested_institution_id)?.name || live.requested_institution_id) : live.requested_institution_name || '';
   const [link, setLink] = useState<string | null>(null);
   const [linkBusy, setLinkBusy] = useState(false);
 
@@ -49,6 +53,9 @@ export default function UserModal({ user, onClose }: { user: UserDoc; onClose: (
           <dt>User ID</dt><dd className="mono">{live.id}</dd>
           <dt>Institution</dt><dd>{instMap.get(live.institution_id || '')?.name || live.institution_id || '—'}</dd>
           <dt>Institution type</dt><dd>{cap(live.institution_type || '') }</dd>
+          {(live.role === 'user' || live.approval_status === 'pending') && <><dt>Requested institution</dt><dd>{requestedName || '—'}{!live.requested_institution_id && live.requested_institution_name ? ' (not in list)' : ''}</dd></>}
+          {(live.role === 'driver' || live.role === 'student') && <><dt>Assigned bus / route</dt><dd>{live.assigned_bus_id || '—'} / {live.assigned_route_id || '—'}</dd></>}
+          {live.role === 'student' && (live.pickup_stop || live.drop_stop) && <><dt>Pickup → drop</dt><dd>{live.pickup_stop || '—'} → {live.drop_stop || '—'}</dd></>}
           <dt>Registered</dt><dd>{fmtDateTime(live.created_at)}</dd>
           <dt>Last login</dt><dd>{fmtDateTime(live.last_login)}</dd>
         </dl>
@@ -57,7 +64,25 @@ export default function UserModal({ user, onClose }: { user: UserDoc; onClose: (
 
         {!isSelf && (
           <>
-            {live.approval_status === 'pending' && (
+            {live.approval_status === 'pending' && live.role === 'user' && (
+              <div className="card card-pad stack" style={{ gap: 10 }}>
+                <span className="small">New registration from the Android app. Choose what to approve this person as.</span>
+                <div className="row row-wrap">
+                  <select className="select" value={asRole} onChange={(e) => setAsRole(e.target.value as Role)} aria-label="Approve as role">
+                    <option value="student">Student</option>
+                    <option value="driver">Driver</option>
+                    <option value="school">Department (school / college admin)</option>
+                  </select>
+                  <select className="select" value={asInst} onChange={(e) => setAsInst(e.target.value)} aria-label="Institution">
+                    <option value="">Select institution</option>
+                    {institutions.map((i) => <option key={i.id} value={i.id}>{i.name}{i.id === live.requested_institution_id ? ' (requested)' : ''}</option>)}
+                  </select>
+                  <button className="btn btn-danger btn-sm" disabled={!!a.busy} onClick={() => a.setApproval(live, 'rejected')}><XCircle size={14} /> Reject</button>
+                  <button className="btn btn-primary btn-sm" disabled={!!a.busy || !asInst} onClick={() => a.setApproval(live, 'approved', { role: asRole, institution_id: asInst })}><CheckCircle2 size={14} /> Approve</button>
+                </div>
+              </div>
+            )}
+            {live.approval_status === 'pending' && live.role !== 'user' && (
               <div className="card card-pad row row-wrap" style={{ justifyContent: 'space-between' }}>
                 <span className="small">This registration is awaiting approval.</span>
                 <div className="row">
@@ -73,7 +98,7 @@ export default function UserModal({ user, onClose }: { user: UserDoc; onClose: (
                 <div className="row">
                   <select className="select" value={role} onChange={(e) => setRole(e.target.value as Role)}>
                     <option value="" disabled>Select role</option>
-                    {ROLES.map((r) => <option key={r} value={r}>{cap(r)}</option>)}
+                    {ROLES.map((r) => <option key={r} value={r}>{r === 'user' ? 'Unassigned (new)' : r === 'school' ? 'School / college admin' : cap(r)}</option>)}
                   </select>
                   <button className="btn btn-soft btn-sm" disabled={!role || role === live.role || !!a.busy} onClick={() => role && a.setRole(live, role)}>Save</button>
                 </div>

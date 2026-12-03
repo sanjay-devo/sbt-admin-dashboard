@@ -123,10 +123,36 @@ export function tokensOf(data: FirebaseFirestore.DocumentData): string[] {
   return out;
 }
 
+/** Android notification channel ids created by the SBT app (must match exactly or Android 8+ drops to a default channel). */
+export const FCM_CHANNELS = ['trips', 'alerts', 'announcements', 'general'] as const;
+export type FcmChannel = (typeof FCM_CHANNELS)[number];
+
+/** Map a notification/data `type` to the app's channel. SOS/alert/emergency → `alerts` (high importance). */
+export function channelForType(type: string | undefined | null): FcmChannel {
+  switch (type) {
+    case 'sos': case 'alert': case 'emergency': return 'alerts';
+    case 'trip_started': case 'trip_completed': case 'trip': return 'trips';
+    case 'announcement': case 'maintenance': return 'announcements';
+    default: return 'general';
+  }
+}
+
+/** FCM `data.type` values the Android app understands (contract): admin-only types are folded in. */
+export function appDataType(type: string): string {
+  if (type === 'emergency') return 'alert';
+  if (type === 'maintenance') return 'announcement';
+  return type;
+}
+
+function withTimeout<T>(p: Promise<T>, ms: number, msg: string): Promise<T> {
+  let t: NodeJS.Timeout | undefined;
+  return Promise.race([p, new Promise<never>((_, rej) => { t = setTimeout(() => rej(new Error(msg)), ms); })]).finally(() => clearTimeout(t));
+}
+
 /** Send to many tokens in chunks of 500; prunes tokens FCM reports as invalid. */
 export async function pushToUsers(
   users: { uid: string; tokens: string[] }[],
-  payload: { title: string; body: string; data?: Record<string, string>; highPriority?: boolean },
+  payload: { title: string; body: string; data?: Record<string, string>; highPriority?: boolean; channel?: FcmChannel },
 ): Promise<{ tokenCount: number; success: number; failure: number; errors: string[] }> {
   const pairs: { uid: string; token: string }[] = [];
   const seen = new Set<string>();
@@ -137,12 +163,13 @@ export async function pushToUsers(
   const invalid: { uid: string; token: string }[] = [];
   for (let i = 0; i < pairs.length; i += 500) {
     const chunk = pairs.slice(i, i + 500);
-    const res = await messaging.sendEachForMulticast({
+    const timeoutMs = Number(process.env.PUSH_TIMEOUT_MS) || 60000;
+    const res = await withTimeout(messaging.sendEachForMulticast({
       tokens: chunk.map((p) => p.token),
       notification: { title: payload.title, body: payload.body },
       data: payload.data,
-      android: { priority: payload.highPriority ? 'high' : 'normal', notification: { channelId: payload.highPriority ? 'sbt_emergency' : 'sbt_general' } },
-    });
+      android: { priority: payload.highPriority ? 'high' : 'normal', notification: { channelId: payload.channel ?? (payload.highPriority ? 'alerts' : channelForType(payload.data?.type)) } }, // channel ids match the Android app
+    }), timeoutMs, `FCM did not respond within ${timeoutMs / 1000}s`);
     success += res.successCount;
     failure += res.failureCount;
     res.responses.forEach((r, idx) => {

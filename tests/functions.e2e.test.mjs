@@ -26,6 +26,12 @@ let pass = 0, fail = 0;
 const ok = (name, cond, extra='') => { cond ? pass++ : fail++; console.log(cond ? '✓' : '✗', name, extra); };
 const rejects = async (name, p, code) => { try { await p; ok(name, false, 'did not reject'); } catch (e) { ok(name, !code || e.code === 'functions/' + code, e.code + ' ' + e.message); } };
 
+// Self-contained bootstrap of the Main Admin (same result as functions/scripts/create-admin.mjs).
+{
+  let u; try { u = await aau.getUserByEmail('admin@sbt.test'); } catch { u = await aau.createUser({ email: 'admin@sbt.test', password: 'Admin@12345', displayName: 'Test Admin' }); }
+  await aau.setCustomUserClaims(u.uid, { role: 'admin', institution_id: null, institution_type: null });
+  await afs.doc(`users/${u.uid}`).set({ uid: u.uid, name: 'Test Admin', email: 'admin@sbt.test', role: 'admin', institution_id: null, institution_type: null, status: 'active', approval_status: 'approved', created_at: Timestamp.now() }, { merge: true });
+}
 await signInWithEmailAndPassword(auth, 'admin@sbt.test', 'Admin@12345');
 ok('admin login', !!auth.currentUser);
 const rl = await call('adminRecordLogin', {}); ok('adminRecordLogin', rl.role === 'admin');
@@ -56,7 +62,8 @@ await call('setInstitutionStatus', { institution_id: c2.institution_id, status: 
 // Student self-registers (as Android app would) → pending
 await signOut(auth);
 const sc = await createUserWithEmailAndPassword(auth, 'student1@sbt.test', 'Student@123');
-await setDoc(doc(db, 'users', sc.user.uid), { uid: sc.user.uid, name: 'Aarav Patel', email: 'student1@sbt.test', phone: '9000000001', role: 'student', institution_id: c1.institution_id, approval_status: 'pending', status: 'active' });
+// Android registration contract: role "user", pending, requested institution (no privileged fields).
+await setDoc(doc(db, 'users', sc.user.uid), { uid: sc.user.uid, name: 'Aarav Patel', email: 'student1@sbt.test', phone: '9000000001', role: 'user', approval_status: 'pending', status: 'active', is_institution_admin: false, requested_institution_id: c1.institution_id, requested_institution_name: inst.name, fcm_tokens: [] });
 let blocked = false; try { await setDoc(doc(db, 'users', sc.user.uid), { role: 'admin' }, { merge: true }); } catch { blocked = true; }
 ok('student cannot self-promote', blocked);
 await rejects('non-admin cannot call createInstitution', call('createInstitution', { institution: { ...inst, email: 'q@sbt.test' } }), 'permission-denied');
@@ -64,9 +71,12 @@ await rejects('non-admin cannot change own role', call('setUserRole', { uid: sc.
 await signOut(auth);
 await signInWithEmailAndPassword(auth, 'admin@sbt.test', 'Admin@12345');
 await new Promise((r) => setTimeout(r, 2500));
-ok('onUserCreated normalised student', (await afs.doc(`users/${sc.user.uid}`).get()).get('institution_type') === 'school');
-
-await call('setUserApproval', { uid: sc.user.uid, approval_status: 'approved' });
+{ const r = (await afs.doc(`users/${sc.user.uid}`).get()); ok('onUserCreated kept registration pending', r.get('approval_status') === 'pending' && r.get('role') === 'user' && !!r.get('created_at')); }
+const regLog = await afs.collection('activity_logs').where('action', '==', 'registration_pending').where('target_id', '==', sc.user.uid).get();
+ok('registration logged with requested institution', regLog.size === 1 && regLog.docs[0].get('institution_id') === c1.institution_id);
+await rejects('admin approve of role user needs a role', call('setUserApproval', { uid: sc.user.uid, approval_status: 'approved' }), 'invalid-argument');
+await call('setUserApproval', { uid: sc.user.uid, approval_status: 'approved', role: 'student' });
+{ const r = (await afs.doc(`users/${sc.user.uid}`).get()); ok('admin approve-as-student uses requested institution', r.get('role') === 'student' && r.get('institution_id') === c1.institution_id && r.get('institution_type') === 'school' && r.get('approval_status') === 'approved'); }
 const sClaims = (await aau.getUser(sc.user.uid)).customClaims;
 ok('approve registration → claims', sClaims.role === 'student' && sClaims.institution_id === c1.institution_id);
 await call('setUserStatus', { uid: sc.user.uid, status: 'suspended' });
@@ -120,10 +130,10 @@ for (let k = 0; k < 6; k++) {
   await afs.doc(`trips/hist${k}`).set({ trip_id: `hist${k}`, institution_id: d.iid, bus_id: `bus${k % 3}`, driver_id: d.uid, route_id: `route${k % 3}`, start_time: Timestamp.fromMillis(now - (k + 1) * 86400e3), end_time: Timestamp.fromMillis(now - (k + 1) * 86400e3 + 50 * 60e3), status: k === 4 ? 'cancelled' : 'completed', distance: 12.4 + k, path: [{ latitude: 23.23, longitude: 77.43 }, { latitude: 23.24, longitude: 77.42 }, { latitude: 23.25, longitude: 77.41 }] });
 }
 // SOS from driver → onSosCreated mirrors it
-await adb.ref('sos_alerts/sos1').set({ driver_id: drivers[0].uid, bus_id: 'bus0', institution_id: c1.institution_id, latitude: 23.2333, longitude: 77.4343, message: 'Engine smoke near Kolar', created_at: now });
+await adb.ref('sos_alerts/sos1').set({ driver_id: drivers[0].uid, driver_name: 'Ramesh Kumar', bus_id: 'bus0', institution_id: c1.institution_id, latitude: 23.2333, longitude: 77.4343, message: 'Engine smoke near Kolar', created_at: now });
 await new Promise((r) => setTimeout(r, 3500));
 const sos = await afs.doc('sos_alerts/sos1').get();
-ok('SOS mirrored to Firestore', sos.exists && sos.get('status') === 'active');
+ok('SOS mirrored to Firestore', sos.exists && sos.get('status') === 'active' && sos.get('driver_name') === 'Ramesh Kumar' && sos.get('bus_number') === 'MP04 AB 1234', JSON.stringify({ dn: sos.get('driver_name'), bn: sos.get('bus_number') }));
 await call('updateSosAlert', { alert_id: 'sos1', status: 'acknowledged' });
 ok('SOS acknowledged (RTDB + Firestore)', (await adb.ref('sos_alerts/sos1/status').get()).val() === 'acknowledged' && (await afs.doc('sos_alerts/sos1').get()).get('status') === 'acknowledged');
 await rejects('resolve needs note', call('updateSosAlert', { alert_id: 'sos1', status: 'resolved', note: '' }), 'invalid-argument');
@@ -136,5 +146,52 @@ const nd = await afs.doc(`notifications/${n.notification_id}`).get();
 ok('notification history doc', nd.get('token_count') === 3 && nd.get('failure_count') + nd.get('success_count') === 3);
 const al = await afs.collection('activity_logs').get();
 ok('activity logged', al.size > 10, al.size);
+
+// ---------- Android Department / registration callables (2026-12-03) ----------
+const asg0 = (await adb.ref('bus_assignments/bus0').get()).val();
+ok('onBusWritten mirrors driver to RTDB bus_assignments', asg0 && asg0.driver_id === drivers[0].uid && asg0.institution_id === c1.institution_id, JSON.stringify(asg0));
+await afs.doc('buses/bus1').update({ driver_id: drivers[0].uid });
+await new Promise((r) => setTimeout(r, 2500));
+ok('onBusWritten follows reassignment', (await adb.ref('bus_assignments/bus1/driver_id').get()).val() === drivers[0].uid);
+
+await signOut(auth);
+const pub = await call('listPublicInstitutions', {});
+ok('listPublicInstitutions works signed-out', Array.isArray(pub.institutions) && pub.institutions.some((i) => i.institution_id === c1.institution_id) && pub.institutions.every((i) => Object.keys(i).sort().join() === 'city,institution_id,institution_type,name'), pub.institutions.length);
+
+const reg = await createUserWithEmailAndPassword(auth, 'newdriver@sbt.test', 'Driver@123');
+await setDoc(doc(db, 'users', reg.user.uid), { uid: reg.user.uid, name: 'Vikram Singh', email: 'newdriver@sbt.test', phone: '9000000099', role: 'user', approval_status: 'pending', status: 'active', is_institution_admin: false, requested_institution_id: c2.institution_id, requested_institution_name: 'LNCT College', fcm_tokens: [] });
+await call('requestInstitution', { institution_id: c1.institution_id });
+ok('requestInstitution changes request', (await afs.doc(`users/${reg.user.uid}`).get()).get('requested_institution_id') === c1.institution_id);
+await rejects('pending user cannot approve', call('departmentApproveUser', { uid: reg.user.uid, role: 'driver' }), 'permission-denied');
+await signOut(auth);
+
+// Department = institution admin of c1 (role school)
+await aau.updateUser(c1.admin_uid, { password: 'Dept@12345' });
+await signInWithEmailAndPassword(auth, 'ritu@sbt.test', 'Dept@12345');
+await rejects('department cannot call Main Admin functions', call('setUserRole', { uid: reg.user.uid, role: 'driver' }), 'permission-denied');
+await call('departmentApproveUser', { uid: reg.user.uid, role: 'driver' });
+{ const r = await afs.doc(`users/${reg.user.uid}`).get(); const c = (await aau.getUser(reg.user.uid)).customClaims;
+  ok('departmentApproveUser → role/institution/claims', r.get('role') === 'driver' && r.get('institution_id') === c1.institution_id && r.get('approval_status') === 'approved' && c.role === 'driver' && c.institution_id === c1.institution_id); }
+const other = await aau.createUser({ email: 'other@sbt.test', password: 'Other@123' });
+await afs.doc(`users/${other.uid}`).set({ uid: other.uid, role: 'user', approval_status: 'pending', status: 'active', requested_institution_id: c2.institution_id });
+await rejects('department cannot approve another institution\'s request', call('departmentApproveUser', { uid: other.uid, role: 'student' }), 'permission-denied');
+await rejects('department cannot reject another institution\'s request', call('departmentRejectUser', { uid: other.uid }), 'permission-denied');
+await afs.doc(`users/${other.uid}`).update({ requested_institution_id: c1.institution_id });
+await call('departmentRejectUser', { uid: other.uid });
+ok('departmentRejectUser', (await afs.doc(`users/${other.uid}`).get()).get('approval_status') === 'rejected');
+await call('departmentSetUserStatus', { uid: reg.user.uid, status: 'inactive' });
+ok('departmentSetUserStatus inactive disables auth', (await aau.getUser(reg.user.uid)).disabled === true);
+await call('departmentSetUserStatus', { uid: reg.user.uid, status: 'active' });
+ok('departmentSetUserStatus active re-enables', (await aau.getUser(reg.user.uid)).disabled === false);
+await rejects('department cannot change other-institution driver', call('departmentSetUserStatus', { uid: drivers[2].uid, status: 'inactive' }), 'permission-denied');
+const dn = await call('sendInstitutionNotification', { title: 'Bus delayed', message: 'Bus 1 is running 10 minutes late.', notification_type: 'announcement' });
+const dnd = await afs.doc(`notifications/${dn.notification_id}`).get();
+ok('sendInstitutionNotification scoped to own institution', dn.recipient_count >= 1 && JSON.stringify(dnd.get('institution_ids')) === JSON.stringify([c1.institution_id]) && dnd.get('sent_by_role') === 'school', JSON.stringify(dn));
+// Trip trigger runs without error (FCM not emulated; delivery itself not verifiable locally)
+await afs.doc('trips/bus0_202612031000').set({ trip_id: 'bus0_202612031000', institution_id: c1.institution_id, bus_id: 'bus0', driver_id: drivers[0].uid, status: 'active', start_time: Timestamp.now() });
+await new Promise((r) => setTimeout(r, 1500));
+ok('trip doc created (onTripWritten fired)', (await afs.doc('trips/bus0_202612031000').get()).exists);
+await signOut(auth);
+
 console.log(`\nE2E: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

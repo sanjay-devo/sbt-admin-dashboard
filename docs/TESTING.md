@@ -1,5 +1,22 @@
 # Testing report
 
+## Android ⇄ backend connection update — 3 Dec 2026 (Emulator Suite, project `demo-sbt`, Java 21, Node 22)
+| suite | result |
+|---|---|
+| `tests/rules.firestore.test.mjs` | **86 / 86 passed** |
+| `tests/rules.rtdb.test.mjs` | **40 / 40 passed** |
+| `tests/functions.e2e.test.mjs` (auth + firestore + database + functions emulators) | **52 / 52 passed** |
+| `functions`: `tsc` | OK |
+| web: `tsc -b` + `vite build` | OK |
+
+New coverage: self-registration only as pending `role:"user"` with no privileged/assignment fields (institution_id, approval, is_institution_admin, assigned_bus_id all rejected) · own `fcm_tokens` arrayUnion/arrayRemove (not others') · Department lists/reads pending registrations for **its** institution only (query + get; other institution and unfiltered list denied) · Department can't approve by direct write (callable only) · Department edits only assignment fields + active/inactive of its own students/drivers (other-institution bus/route, missing bus, role/name changes, suspend / un-suspend all denied) · `student_assignments` id = student uid, student of same institution, same-institution bus/route; batch with user assignment · driver move between buses in one batch; non-driver as bus driver denied · driver trips only for its assigned bus, can't re-point a trip · trips queries must filter by `institution_id` · Department SOS list/acknowledge (own only) · the app's three notification queries · RTDB: driver writes `bus_locations`/`active_trips`(+path append)/`driver_status`/SOS only for the bus in server-written `bus_assignments`; spoofed `driver_id`, unassigned bus, claim-less (pending) users denied; students read own-institution bus/trip; Department `orderByChild('institution_id').equalTo(mine)` list queries allowed, other institution denied; `bus_assignments` not client-writable.
+Functions e2e additions: registration as `user` stays pending and is logged with the requested institution · Main Admin approve requires a role and defaults to the requested institution · `onBusWritten` mirrors driver assignments (incl. reassignment) · `listPublicInstitutions` works signed-out and returns only public fields · `requestInstitution` · `departmentApproveUser` (role, institution, claims) / cross-institution approve & reject denied / `departmentRejectUser` · `departmentSetUserStatus` toggles Auth disabled, other institution denied · `sendInstitutionNotification` scoped to own institution · `onTripWritten` fires · SOS mirror carries `driver_name` and `bus_number`.
+Bugs fixed while testing: `onSosCreated` used `event.data.ref` which initialised a second RTDB instance (FATAL "Database initialized multiple times" in the emulator) → now uses the pinned instance; FCM sends had no timeout in triggers/callables (could hang when credentials are unavailable) → every batch now times out (`PUSH_TIMEOUT_MS`, default 60 s).
+FCM delivery itself is not emulated (no real devices) — channel ids and payloads were verified by code review only.
+
+---
+## Earlier report (initial dashboard build)
+
 All tests ran against the **Firebase Emulator Suite** (Auth, Firestore, Realtime Database, Cloud Functions) with project `demo-sbt`, plus headless-Chromium UI checks. Results from 3 Dec 2026.
 
 ## 1. Security rules — `tests/rules.*.test.mjs` → 33/33 passed

@@ -2,7 +2,9 @@ rules_version = '2';
 
 // SBT — Cloud Firestore Security Rules
 // Shared by the Main Admin web dashboard and the Kotlin Android app.
-//  - Roles: admin | school | driver | student   (school & college share "school"; see institution_type)
+//  - Roles: admin | school | driver | student | user
+//      school = the Android app's "Department" (school or college; see institution_type)
+//      user   = fresh self-registration, pending approval (no dashboard)
 //  - Every institution's data is isolated by institution_id.
 //  - Privileged changes (roles, status, approval, institutions, notifications, settings)
 //    are made ONLY by Cloud Functions (Admin SDK bypasses these rules).
@@ -42,30 +44,63 @@ service cloud.firestore {
 
     // Fields only Cloud Functions may change on a user profile.
     function privilegedUserFields() {
-      return ['role', 'institution_id', 'institution_type', 'status', 'approval_status', 'is_institution_admin', 'uid', 'created_at', 'approved_by'];
+      return ['role', 'institution_id', 'institution_type', 'status', 'approval_status', 'is_institution_admin', 'uid', 'created_at', 'approved_by', 'approval_updated_at'];
+    }
+    // Written by the Department (role `school`) of that institution, or the Main Admin (Cloud Functions).
+    function assignmentFields() {
+      return ['assigned_bus_id', 'assigned_route_id', 'pickup_stop', 'drop_stop', 'pickup_stop_index'];
+    }
+    // What a signed-in user may change on their own profile (contract: SHARED_CONTRACT_ANDROID.md).
+    function selfEditableFields() {
+      return ['name', 'phone', 'photo_url', 'address', 'fcm_token', 'fcm_tokens', 'last_login', 'updated_at'];
     }
     function unchanged(fields) { return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields); }
+    function changedOnly(fields) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields); }
+    function docPath(coll, id) { return /databases/$(database)/documents/$(coll)/$(id); }
+    // A bus / route id (or null) that belongs to the given institution.
+    function busOf(id, inst) { return id == null || (id is string && exists(docPath('buses', id)) && get(docPath('buses', id)).data.get('institution_id', null) == inst); }
+    function routeOf(id, inst) { return id == null || (id is string && exists(docPath('routes', id)) && get(docPath('routes', id)).data.get('institution_id', null) == inst); }
+    function userOfRole(id, r, inst) {
+      return id is string && exists(userPath(id))
+        && get(userPath(id)).data.get('role', null) == r
+        && get(userPath(id)).data.get('institution_id', null) == inst;
+    }
+    function fcmTokensOk(d) { return !('fcm_tokens' in d) || (d.fcm_tokens is list && d.fcm_tokens.size() <= 20); }
 
     // ---------- users ----------
     match /users/{uid} {
       allow read: if isAdmin()
         || (signedIn() && request.auth.uid == uid)
-        || (resource.data.get('institution_id', null) != null && member(resource.data.institution_id) && (isRole('school') || isRole('driver')));
+        || (resource.data.get('institution_id', null) != null && member(resource.data.institution_id) && (isRole('school') || isRole('driver')))
+        // Department sees pending self-registrations that asked to join its institution.
+        || (isRole('school') && resource.data.get('role', null) == 'user'
+            && resource.data.get('requested_institution_id', null) != null
+            && member(resource.data.get('requested_institution_id', null)));
 
-      // Self-registration from the Android app: only driver/student, always pending approval.
+      // Self-registration from the Android app: always role `user`, pending approval, no privileged/assignment fields.
       allow create: if signedIn() && request.auth.uid == uid
-        && request.resource.data.get('role', '') in ['driver', 'student']
-        && request.resource.data.get('approval_status', 'pending') == 'pending'
+        && request.resource.data.get('role', '') == 'user'
+        && request.resource.data.get('approval_status', '') == 'pending'
         && request.resource.data.get('status', 'active') == 'active'
-        && request.resource.data.get('is_institution_admin', false) == false;
+        && request.resource.data.get('is_institution_admin', false) == false
+        && request.resource.data.get('uid', uid) == uid
+        && !request.resource.data.keys().hasAny(['institution_id', 'institution_type', 'approved_by', 'approval_updated_at'].concat(assignmentFields()))
+        && (request.resource.data.get('requested_institution_id', null) == null || request.resource.data.requested_institution_id is string)
+        && fcmTokensOk(request.resource.data);
 
-      // Own profile edits (name, phone, photo, fcm tokens, last_login) — never role/status/institution.
-      allow update: if signedIn() && request.auth.uid == uid && unchanged(privilegedUserFields());
+      // Own profile edits (name, phone, photo, address, fcm tokens via arrayUnion/arrayRemove, last_login) only.
+      allow update: if signedIn() && request.auth.uid == uid
+        && changedOnly(selfEditableFields())
+        && fcmTokensOk(request.resource.data);
 
-      // Institution administrators may edit non-privileged fields of drivers/students in their institution.
+      // Department may change ONLY assignment fields (and active/inactive status) of its own drivers/students.
+      // Assigned bus/route must belong to the same institution. Suspension stays with the Main Admin.
       allow update: if resource.data.get('role', '') in ['driver', 'student']
         && schoolAdminOf(resource.data.get('institution_id', null))
-        && unchanged(privilegedUserFields());
+        && changedOnly(assignmentFields().concat(['status', 'updated_at']))
+        && busOf(request.resource.data.get('assigned_bus_id', null), resource.data.institution_id)
+        && routeOf(request.resource.data.get('assigned_route_id', null), resource.data.institution_id)
+        && (unchanged(['status']) || (request.resource.data.status in ['active', 'inactive'] && resource.data.get('status', 'active') != 'suspended'));
 
       allow delete: if false;
     }
@@ -79,9 +114,13 @@ service cloud.firestore {
     // ---------- institution-scoped transport data ----------
     match /buses/{busId} {
       allow read: if isAdmin() || member(resource.data.get('institution_id', null));
-      allow create: if isAdmin() || schoolAdminOf(request.resource.data.get('institution_id', null));
+      allow create: if isAdmin() || (schoolAdminOf(request.resource.data.get('institution_id', null))
+        && (request.resource.data.get('driver_id', null) == null || userOfRole(request.resource.data.driver_id, 'driver', request.resource.data.institution_id))
+        && routeOf(request.resource.data.get('route_id', null), request.resource.data.institution_id));
       allow update: if isAdmin()
-        || (schoolAdminOf(resource.data.get('institution_id', null)) && request.resource.data.institution_id == resource.data.institution_id);
+        || (schoolAdminOf(resource.data.get('institution_id', null)) && request.resource.data.institution_id == resource.data.institution_id
+            && (unchanged(['driver_id']) || request.resource.data.get('driver_id', null) == null || userOfRole(request.resource.data.driver_id, 'driver', resource.data.institution_id))
+            && (unchanged(['route_id']) || routeOf(request.resource.data.get('route_id', null), resource.data.institution_id)));
       allow delete: if isAdmin() || schoolAdminOf(resource.data.get('institution_id', null));
     }
 
@@ -93,24 +132,39 @@ service cloud.firestore {
       allow delete: if isAdmin() || schoolAdminOf(resource.data.get('institution_id', null));
     }
 
+    // Doc id = student uid (one assignment per student).
     match /student_assignments/{assignmentId} {
       allow read: if isAdmin()
         || (member(resource.data.get('institution_id', null)) && (isRole('school') || isRole('driver') || resource.data.get('student_id', null) == request.auth.uid));
-      allow create: if isAdmin() || schoolAdminOf(request.resource.data.get('institution_id', null));
-      allow update: if isAdmin()
-        || (schoolAdminOf(resource.data.get('institution_id', null)) && request.resource.data.institution_id == resource.data.institution_id);
+      allow create, update: if isAdmin()
+        || (schoolAdminOf(request.resource.data.get('institution_id', null))
+            && (resource == null || resource.data.get('institution_id', null) == request.resource.data.institution_id)
+            && request.resource.data.get('student_id', null) == assignmentId
+            && userOfRole(assignmentId, 'student', request.resource.data.institution_id)
+            && busOf(request.resource.data.get('bus_id', null), request.resource.data.institution_id)
+            && routeOf(request.resource.data.get('route_id', null), request.resource.data.institution_id));
       allow delete: if isAdmin() || schoolAdminOf(resource.data.get('institution_id', null));
+    }
+
+    // Driver may only run trips for the bus assigned to them (users.assigned_bus_id or buses.driver_id).
+    function drivesBus(busId) {
+      return busId is string && (
+        (hasProfile() && me().get('assigned_bus_id', null) == busId)
+        || (exists(docPath('buses', busId)) && get(docPath('buses', busId)).data.get('driver_id', null) == request.auth.uid));
     }
 
     match /trips/{tripId} {
       allow read: if isAdmin() || member(resource.data.get('institution_id', null));
       allow create: if isAdmin()
         || schoolAdminOf(request.resource.data.get('institution_id', null))
-        || (isRole('driver') && member(request.resource.data.get('institution_id', null)) && request.resource.data.get('driver_id', null) == request.auth.uid);
+        || (isRole('driver') && member(request.resource.data.get('institution_id', null))
+            && request.resource.data.get('driver_id', null) == request.auth.uid
+            && drivesBus(request.resource.data.get('bus_id', null)));
       allow update: if isAdmin()
         || (request.resource.data.institution_id == resource.data.institution_id && (
              schoolAdminOf(resource.data.institution_id)
-             || (isRole('driver') && member(resource.data.institution_id) && resource.data.get('driver_id', null) == request.auth.uid)));
+             || (isRole('driver') && member(resource.data.institution_id) && resource.data.get('driver_id', null) == request.auth.uid
+                 && unchanged(['driver_id', 'bus_id', 'institution_id']))));
       allow delete: if isAdmin();
     }
 
@@ -120,7 +174,7 @@ service cloud.firestore {
       allow create: if isRole('driver') && member(request.resource.data.get('institution_id', null))
         && request.resource.data.get('driver_id', null) == request.auth.uid
         && request.resource.data.get('status', 'active') == 'active';
-      // Institution admins may acknowledge/resolve their own institution's alerts; Main Admin uses Cloud Functions.
+      // Department may acknowledge/resolve its own institution's alerts; Main Admin uses Cloud Functions.
       allow update: if schoolAdminOf(resource.data.get('institution_id', null))
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'acknowledged_at', 'acknowledged_by', 'resolved_at', 'resolved_by', 'resolution_note', 'updated_at'])
         && request.resource.data.status in ['acknowledged', 'resolved'];
@@ -129,13 +183,13 @@ service cloud.firestore {
 
     // ---------- notifications (sent by Cloud Functions; readable by their recipients) ----------
     match /notifications/{notificationId} {
+      // Readable by recipients. Kept provable for the app's three queries:
+      //   user_ids array-contains uid | institution_ids array-contains myInst | target_audience == 'all_institutions'.
       allow read: if isAdmin() || (isActiveMember() && (
         resource.data.target_audience == 'all_institutions'
-          && (resource.data.get('roles', []).size() == 0 || myRole() in resource.data.roles)
         || request.auth.uid in resource.data.get('user_ids', [])
-        || (myInst() != null && myInst() in resource.data.get('institution_ids', [])
-            && (resource.data.get('roles', []).size() == 0 || myRole() in resource.data.roles))
-        || (resource.data.target_audience == 'user_group' && resource.data.get('institution_ids', []).size() == 0 && myRole() in resource.data.get('roles', []))
+        || (myInst() != null && myInst() in resource.data.get('institution_ids', []))
+        || (resource.data.target_audience == 'user_group' && myRole() in resource.data.get('roles', []))
       ));
       allow write: if false;
     }

@@ -45,12 +45,13 @@ export function useAdminActions() {
     return run('user:' + u.id, () => api.setUserStatus({ uid: u.id, status }), `Account ${status}`);
   }, [confirm, run]);
 
-  const setApproval = useCallback(async (u: UserDoc, approval_status: ApprovalStatus) => {
+  /** For a new Android registration (role `user`) pass `as` = the role + institution to grant on approval. */
+  const setApproval = useCallback(async (u: UserDoc, approval_status: ApprovalStatus, as?: { role: Role; institution_id: string | null }) => {
     if (approval_status === 'rejected') {
       const okd = await confirm({ title: `Reject ${u.name || u.email}?`, message: 'The registration will be marked rejected and the account disabled.', confirmText: 'Reject', danger: true });
       if (!okd) return false;
     }
-    return run('appr:' + u.id, () => api.setUserApproval({ uid: u.id, approval_status }), approval_status === 'approved' ? 'Registration approved' : 'Registration rejected');
+    return run('appr:' + u.id, () => api.setUserApproval({ uid: u.id, approval_status, ...(as ? { role: as.role, institution_id: as.institution_id } : {}) }), approval_status === 'approved' ? 'Registration approved' : 'Registration rejected');
   }, [confirm, run]);
 
   const setRole = useCallback(async (u: UserDoc, role: Role) => {
