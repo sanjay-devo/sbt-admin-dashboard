@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="#fcfcfc" />
+    <link rel="icon" type="image/svg+xml" href="/sbt-admin-dashboard/favicon.svg" />
+    <title>SBT Admin</title>
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('sbt-theme');
+          var dark = t ? t === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+          if (dark) document.documentElement.setAttribute('data-theme', 'dark');
+        } catch (e) {}
+      })();
+    </script>
+    <script type="module" crossorigin src="/sbt-admin-dashboard/assets/index-BsE7J2Hz.js"></script>
+    <link rel="modulepreload" crossorigin href="/sbt-admin-dashboard/assets/rolldown-runtime-Dl_DZoUm.js">
+    <link rel="modulepreload" crossorigin href="/sbt-admin-dashboard/assets/react-CpVUTzhX.js">
+    <link rel="modulepreload" crossorigin href="/sbt-admin-dashboard/assets/firebase-CrvZlsce.js">
+    <link rel="modulepreload" crossorigin href="/sbt-admin-dashboard/assets/hooks-BHHJbBDA.js">
+    <link rel="stylesheet" crossorigin href="/sbt-admin-dashboard/assets/index-DvVlvfne.css">
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>
