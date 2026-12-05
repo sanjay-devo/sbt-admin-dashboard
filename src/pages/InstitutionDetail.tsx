@@ -169,7 +169,7 @@ export default function InstitutionDetail() {
         <>
           <div className="toolbar">
             <SearchInput value={uq} onChange={setUq} placeholder="Search name, email, phone" />
-            <select className="select" value={urole} onChange={(e) => setUrole(e.target.value)}><option value="">All roles</option><option value="school">School admin</option><option value="driver">Driver</option><option value="student">Student</option></select>
+            <select className="select" value={urole} onChange={(e) => setUrole(e.target.value)} aria-label="Role"><option value="">All roles</option><option value="school">School admin</option><option value="driver">Driver</option><option value="student">Student</option></select>
           </div>
           <div className="card"><DataTable rows={usersF} columns={userCols} onRowClick={setOpenUser} empty={<Empty title="No users" />} /></div>
         </>

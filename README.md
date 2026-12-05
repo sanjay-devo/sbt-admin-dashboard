@@ -56,12 +56,53 @@ cp .env.example .env      # Firebase web config is prefilled; add VITE_GOOGLE_MA
 npm install
 ```
 
-### 4. Deploy backend (rules, indexes, functions)
-Deploy all three together whenever the Android app is updated (new rules depend on the `onBusWritten` function).
+### 4. Deploy the backend (functions + rules + indexes) — REQUIRED
+
+> **If the dashboard shows "Server functions not reachable — Cloud Functions are not deployed"** (older builds showed `internal [0]`)
+> when creating an institution or approving a user, the Cloud Functions are not deployed: every callable
+> (`createInstitution`, `setUserApproval`, …) answers HTTP 404 and the browser reports it as a CORS failure.
+> Deploy them with **one** of the two options below.
+
+Deploy functions and rules together whenever the Android app is updated (new rules depend on the `onBusWritten` function).
+
+#### Option A — GitHub Actions (no local tools needed)
+Workflow: `.github/workflows/firebase-deploy.yml` ("Deploy Firebase backend"). It runs on manual dispatch and on every push to `main`
+that touches `functions/**`, `*.rules`, `database.rules.json`, `firestore.indexes.json` or `firebase.json`, and deploys
+functions, Firestore rules + indexes, Realtime Database rules and Storage rules to `school-bus-tracker-app-sanjay`.
+
+1. **Blaze plan** — Firebase Console → ⚙ Usage and billing → *Modify plan* → **Blaze** (Cloud Functions cannot deploy on Spark).
+2. **Service account** — Google Cloud Console → IAM & Admin → Service Accounts (project `school-bus-tracker-app-sanjay`) → *Create service account*
+   (e.g. `github-deployer`) and grant these roles:
+   - **Firebase Admin**
+   - **Cloud Functions Admin**
+   - **Service Account User**
+   - **Cloud Build Editor**
+   - **Artifact Registry Admin**
+   - **Service Usage Consumer** (lets the deploy check required APIs)
+   - **Cloud Scheduler Admin** — only if scheduled functions are added later (none today)
+
+   The very first functions deploy also enables APIs (Cloud Functions, Cloud Build, Artifact Registry, Cloud Run, Eventarc, Pub/Sub)
+   and grants Eventarc/Pub/Sub service agents their roles. Either run that first deploy once with Option B as the project owner,
+   or temporarily add **Service Usage Admin**, **Eventarc Admin**, **Cloud Run Admin**, **Pub/Sub Admin** and **Project IAM Admin**
+   to the service account and remove them after the first successful run.
+3. **Key** — open the service account → *Keys* → *Add key* → *Create new key* → JSON. Keep the file out of git.
+4. **Repo secret** — GitHub → `sanjay-devo/sbt-admin-dashboard` → Settings → Secrets and variables → Actions → *New repository secret*:
+   name **`FIREBASE_SERVICE_ACCOUNT`**, value = the whole JSON file contents.
+5. **Run it** — Actions → *Deploy Firebase backend* → *Run workflow* (branch `main`). The last step calls `listPublicInstitutions` and fails if functions still return 404.
+
+#### Option B — from your computer
 ```bash
+npm i -g firebase-tools
+firebase login
 cd functions && npm install && cd ..
-firebase deploy --only firestore,database,storage,functions
+firebase deploy --project school-bus-tracker-app-sanjay --only functions,firestore,database,storage
 ```
+
+#### After deploying (Firebase Console, once)
+- **Authentication → Settings → Authorized domains** → add **`sanjay-devo.github.io`** (otherwise sign-in from the live site is blocked).
+- **Realtime Database** → reactivate the default instance `school-bus-tracker-app-sanjay-default-rtdb` if it says *deactivated* (live tracking and SOS need it).
+- **Storage** → *Get started* if not enabled yet (only needed for institution logos — the logo is optional).
+- Verify: `curl -X POST -H 'Content-Type: application/json' -d '{"data":{}}' https://asia-south1-school-bus-tracker-app-sanjay.cloudfunctions.net/listPublicInstitutions` must return JSON, not 404.
 
 ### 5. Create the first Main Admin (local script, never in the browser)
 ```bash
@@ -103,11 +144,17 @@ npx --prefix tests firebase emulators:exec --only firestore,database --project d
   "node tests/rules.firestore.test.mjs && node tests/rules.rtdb.test.mjs"
 # Cloud Functions end-to-end (self-bootstraps the Main Admin in the Auth emulator)
 (cd functions && npm run build) && echo PUSH_TIMEOUT_MS=3000 > functions/.env.local
-npx --prefix tests firebase emulators:exec --only auth,firestore,database,functions --project demo-sbt "node tests/functions.e2e.test.mjs"
+FUNCTIONS_DISCOVERY_TIMEOUT=90 npx --prefix tests firebase emulators:exec --only auth,firestore,database,functions --project demo-sbt "node tests/functions.e2e.test.mjs"
+```
+Mobile smoke test (Playwright + Chromium, 390 px viewport) with the emulators and the dev server running:
+```bash
+firebase emulators:start --only auth,firestore,database,functions,storage --project demo-sbt
+VITE_USE_EMULATORS=true VITE_FIREBASE_PROJECT_ID=demo-sbt VITE_FIREBASE_API_KEY=fake npx vite --port 5173 --base /
+cd tests && npm i --no-save playwright && npx playwright install chromium && BASE=http://127.0.0.1:5173/ node smoke.mobile.mjs
 ```
 Behind an HTTP proxy, unset `HTTP_PROXY`/`HTTPS_PROXY` for the emulator run.
 
 ## Live preview (GitHub Pages)
 `.github/workflows/deploy-pages.yml` builds and publishes the dashboard on every push to `main`:
-**https://indiacybercafecom.github.io/sbt-admin-dashboard/**
-Pages source: **Deploy from a branch → `gh-pages` / root**; add `indiacybercafecom.github.io` under Firebase Console → Authentication → Settings → **Authorized domains**; optionally add a `GOOGLE_MAPS_API_KEY` Actions secret.
+**https://sanjay-devo.github.io/sbt-admin-dashboard/**
+Pages source: **Deploy from a branch → `gh-pages` / root**; add `sanjay-devo.github.io` under Firebase Console → Authentication → Settings → **Authorized domains**; optionally add a `GOOGLE_MAPS_API_KEY` Actions secret.

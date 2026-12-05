@@ -7,7 +7,7 @@ import { useAdminActions } from '../lib/useActions';
 import { cap, fmtDate, fmtDateTime, inRange, timeAgo, toMillis } from '../lib/format';
 import { downloadCsv } from '../lib/csv';
 import { ROLES, type UserDoc } from '../lib/types';
-import { Avatar, DataTable, Empty, PageHead, SearchInput, Stat, StatusBadge, type Column } from '../components/ui';
+import { Avatar, DataTable, Empty, PageHead, SearchInput, Stat, StatusBadge, type Column, DateFilter } from '../components/ui';
 import UserModal from '../components/UserModal';
 import { useAuth } from '../context/AuthContext';
 
@@ -94,8 +94,8 @@ export default function UsersPage() {
         <select className="select" value={inst} onChange={(e) => setInst(e.target.value)} aria-label="Institution"><option value="">All institutions</option><option value="__none">No institution</option>{institutions.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</select>
         <select className="select" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status"><option value="">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option><option value="suspended">Suspended</option></select>
         <select className="select" value={approval} onChange={(e) => setApproval(e.target.value)} aria-label="Approval"><option value="">Any approval</option><option value="pending">Pending</option><option value="approved">Approved</option><option value="rejected">Rejected</option></select>
-        <input className="input" type="date" value={from} onChange={(e) => setFrom(e.target.value)} aria-label="Registered from" />
-        <input className="input" type="date" value={to} onChange={(e) => setTo(e.target.value)} aria-label="Registered to" />
+        <DateFilter label="Registered from" value={from} onChange={setFrom} />
+        <DateFilter label="Registered to" value={to} onChange={setTo} />
       </div>
       <div className="card">
         <DataTable rows={rows} columns={cols} loading={usersLoading} error={usersError} onRowClick={setOpen} empty={<Empty title={users.length ? 'No matching users' : 'No users yet'} text={users.length ? 'Try a different search or filter.' : 'Users registering from the Android app will appear here.'} />} />

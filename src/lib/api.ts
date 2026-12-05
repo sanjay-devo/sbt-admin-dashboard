@@ -16,18 +16,43 @@ function call<Req, Res>(name: string, timeout = 70000) {
   };
 }
 
+export const FUNCTIONS_UNREACHABLE =
+  'Server functions not reachable — Cloud Functions are not deployed (or wrong region). Deploy with `firebase deploy --only functions`.';
+
+/**
+ * Turns a Firebase callable error into a message an admin can act on.
+ * The SDK formats transport failures as "<code> [<httpStatus>]" — e.g. "internal [0]" when the
+ * request never reached a function (404 without CORS headers, blocked by CORS, offline) or
+ * "not-found [404]". Real HttpsError messages thrown by our functions are kept as-is.
+ */
 export function friendlyError(e: unknown): string {
   if (e instanceof FunctionsError || (e && typeof e === 'object' && 'code' in e)) {
     const err = e as { code?: string; message?: string };
     const code = (err.code || '').replace('functions/', '');
-    if (code === 'not-found' && /function/i.test(err.message || '')) return 'Backend function not deployed. Run `firebase deploy --only functions`.';
-    if (code === 'internal' && (err.message === 'internal' || !err.message)) return 'Server error or Cloud Functions not deployed yet.';
-    if (code === 'permission-denied') return err.message || 'You do not have permission for this action.';
-    if (code === 'unauthenticated') return 'Your session has expired. Please sign in again.';
-    if (code === 'unavailable') return 'Network unavailable. Check your connection.';
-    return err.message || 'Something went wrong.';
+    const raw = (err.message || '').trim();
+    const m = /^(.*?)\s*\[(\d+)\]$/.exec(raw);
+    const httpStatus = m ? Number(m[2]) : null;
+    const text = (m ? m[1]! : raw).trim();
+    // SDK default text = the bare code (or "Backend error status: X") → no server-provided message.
+    const generic = !text || text === code || /^Backend error status:/i.test(text) || /^Unknown backend error status/i.test(text) || /^Response is (not valid JSON|missing data)/i.test(text);
+
+    if (httpStatus === 0 || httpStatus === 404) return FUNCTIONS_UNREACHABLE;
+    if ((code === 'internal' || code === 'not-found' || code === 'unavailable') && generic) {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return 'You appear to be offline. Check your connection and try again.';
+      return FUNCTIONS_UNREACHABLE;
+    }
+    if (code === 'permission-denied') return generic ? 'You do not have permission for this action.' : text;
+    if (code === 'unauthenticated') return generic ? 'Your session has expired. Please sign in again.' : text;
+    if (code === 'deadline-exceeded') return 'The server took too long to respond. Please check the result and retry if needed.';
+    if (code === 'internal' && !generic) return text;
+    if (generic) return code === 'internal' ? 'Unexpected server error. Check the Cloud Functions logs (`firebase functions:log`).' : `Request failed (${code || 'unknown error'}).`;
+    return text;
   }
-  return e instanceof Error ? e.message : 'Something went wrong.';
+  if (e instanceof Error) {
+    if (/Failed to fetch|NetworkError|Load failed/i.test(e.message)) return FUNCTIONS_UNREACHABLE;
+    return e.message;
+  }
+  return 'Something went wrong.';
 }
 
 export interface InstitutionInput {
@@ -41,7 +66,8 @@ export interface InstitutionInput {
   pin_code: string;
   contact_person: string;
   status: InstitutionStatus;
-  logo_url?: string;
+  /** Optional — empty/omitted means no logo (initials placeholder is shown). */
+  logo_url?: string | null;
 }
 export interface AdminInput { name: string; email: string; phone?: string }
 

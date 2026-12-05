@@ -6,7 +6,7 @@ import { useCollection, useCount } from '../lib/hooks';
 import { cap, inRange, normTripStatus, toDate, fmtDateTime } from '../lib/format';
 import { downloadCsv } from '../lib/csv';
 import type { SosDoc, TripDoc } from '../lib/types';
-import { Alert, BarList, ColumnChart, Loading, PageHead, Stat, ErrorState } from '../components/ui';
+import { Alert, BarList, ColumnChart, Loading, PageHead, Stat, ErrorState, DateFilter } from '../components/ui';
 import { useInstitutionCounts } from './Institutions';
 
 const TRIP_LIMIT = 5000;
@@ -61,9 +61,9 @@ export default function Reports() {
     <>
       <PageHead title="Reports & Analytics" sub="Computed live from Firebase data" />
       <div className="toolbar">
-        <select className="select" value={inst} onChange={(e) => setInst(e.target.value)}><option value="">All institutions</option>{institutions.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</select>
-        <input className="input" type="date" value={from} onChange={(e) => setFrom(e.target.value)} aria-label="From" />
-        <input className="input" type="date" value={to} onChange={(e) => setTo(e.target.value)} aria-label="To" />
+        <select className="select" value={inst} onChange={(e) => setInst(e.target.value)} aria-label="Institution"><option value="">All institutions</option>{institutions.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</select>
+        <DateFilter label="From" value={from} onChange={setFrom} />
+        <DateFilter label="To" value={to} onChange={setTo} />
         {(from || to) && <button className="btn btn-ghost btn-sm" onClick={() => { setFrom(''); setTo(''); }}>Clear dates</button>}
       </div>
       {(usersTruncated || tripsTruncated) && (

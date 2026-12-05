@@ -1,5 +1,27 @@
 # Testing report
 
+## "internal [0]" fix, optional logo, mobile layout, deploy workflow — 5 Dec 2026 (Emulator Suite, project `demo-sbt`, Temurin JRE 21 aarch64, Node 22)
+| suite | result |
+|---|---|
+| `tests/rules.firestore.test.mjs` | **87 / 87 passed** |
+| `tests/rules.rtdb.test.mjs` | **40 / 40 passed** |
+| `tests/functions.e2e.test.mjs` (auth + firestore + database + functions) | **58 / 58 passed** (6 new: institution create with `logo_url` omitted / `null` / `''`, set a Storage logo, clear it with `''`, non-Storage URL rejected) |
+| `tests/smoke.mobile.mjs` (Playwright, Chromium, 390×844 mobile viewport, dev server on emulators) | **29 / 29 passed** |
+| `functions`: `tsc` | OK |
+| web: `tsc -b` + `vite build` | OK |
+
+Root cause of the user-visible `internal [0]`: the Cloud Functions were never deployed to `school-bus-tracker-app-sanjay`
+(`createInstitution`, `setUserApproval`, `listPublicInstitutions` → HTTP 404 in asia-south1 and us-central1, no CORS headers).
+The browser blocks the response, the Firebase SDK reports HTTP status 0 as code `internal` with message `internal [0]`, and the
+old error mapper only matched the exact message `internal`, so the raw text leaked into the toast.
+
+Mobile smoke covers: login · sidebar is an off-canvas drawer (hamburger, opens, closes on navigation) · all 10 sidebar pages render with no
+horizontal overflow · labelled date filters · add institution **without a logo** (initials placeholder in the list) · a blocked
+`createInstitution` request shows "Server functions not reachable …" (never `internal [0]`) · approve panel: Approve disabled until role +
+institution are chosen, "Create “<requested name>”" shortcut pre-fills the form, Approve enabled after it, approval writes role/institution ·
+no page errors. Flake fixed: the SOS-mirror e2e check now polls up to 20 s instead of a fixed 3.5 s sleep (cold trigger start).
+
+---
 ## Android ⇄ backend connection update — 3 Dec 2026 (Emulator Suite, project `demo-sbt`, Java 21, Node 22)
 | suite | result |
 |---|---|

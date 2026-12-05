@@ -93,9 +93,9 @@ export default function SchoolAdmins() {
       <PageHead title="School Administrators" sub="Institution administrators manage only their assigned school or college via the Android app" actions={<button className="btn btn-primary" onClick={() => setInvite(true)}><UserPlus size={16} /> Invite administrator</button>} />
       <div className="toolbar">
         <SearchInput value={q} onChange={setQ} placeholder="Search name, email, phone" />
-        <select className="select" value={inst} onChange={(e) => setInst(e.target.value)}><option value="">All institutions</option>{institutions.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</select>
-        <select className="select" value={type} onChange={(e) => setType(e.target.value)}><option value="">School & college</option><option value="school">School</option><option value="college">College</option></select>
-        <select className="select" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Any access</option><option value="active">Active</option><option value="inactive">Inactive</option><option value="suspended">Suspended</option></select>
+        <select className="select" value={inst} onChange={(e) => setInst(e.target.value)} aria-label="Institution"><option value="">All institutions</option>{institutions.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</select>
+        <select className="select" value={type} onChange={(e) => setType(e.target.value)} aria-label="Institution type"><option value="">School & college</option><option value="school">School</option><option value="college">College</option></select>
+        <select className="select" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Access"><option value="">Any access</option><option value="active">Active</option><option value="inactive">Inactive</option><option value="suspended">Suspended</option></select>
       </div>
       <div className="card">
         <DataTable rows={rows} columns={cols} loading={usersLoading} error={usersError} onRowClick={setView} empty={<Empty title="No administrators" text="Invite an administrator for each school or college." action={<button className="btn btn-primary" onClick={() => setInvite(true)}><UserPlus size={16} /> Invite administrator</button>} />} />
@@ -108,7 +108,7 @@ export default function SchoolAdmins() {
           <div className="stack">
             <div className="small">Move <b>{reassign.name || reassign.email}</b> to another institution. Their access in the Android app will switch to the new institution's data only.</div>
             <Field label="New institution">
-              <select className="select" value={target} onChange={(e) => setTarget(e.target.value)}><option value="">Select</option>{institutions.map((i) => <option key={i.id} value={i.id}>{i.name} ({i.institution_type})</option>)}</select>
+              <select className="select" value={target} onChange={(e) => setTarget(e.target.value)} aria-label="New institution"><option value="">Select institution</option>{institutions.map((i) => <option key={i.id} value={i.id}>{i.name} ({i.institution_type})</option>)}</select>
             </Field>
           </div>
         </Modal>

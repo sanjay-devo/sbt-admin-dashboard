@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutGrid, Building2, Users, UserCog, MapPinned, Route as RouteIcon, Siren, Bell, BarChart3, Settings,
-  LogOut, PanelLeftClose, PanelLeftOpen, Menu, Moon, Sun, Bus,
+  LogOut, PanelLeftClose, PanelLeftOpen, Menu, Moon, Sun, Bus, X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -48,7 +48,16 @@ export default function Layout() {
   const [open, setOpen] = useState(false);
 
   useEffect(() => { localStorage.setItem('sbt-sidebar', collapsed ? 'collapsed' : 'expanded'); }, [collapsed]);
-  useEffect(() => { setOpen(false); }, [loc.pathname]);
+  useEffect(() => { setOpen(false); }, [loc.pathname, loc.search]);
+  // Mobile drawer: Escape closes it and the page behind does not scroll while it is open.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('keydown', onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = prev; };
+  }, [open]);
 
   // Never let an SOS arrive silently: toast + sound for each new active alert.
   const toast = useToast();
@@ -83,6 +92,7 @@ export default function Layout() {
           <button className="btn btn-ghost btn-icon collapse-btn" onClick={() => setCollapsed((c) => !c)} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={collapsed ? 'Expand' : 'Collapse'}>
             {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
           </button>
+          <button className="btn btn-ghost btn-icon drawer-close" onClick={() => setOpen(false)} aria-label="Close navigation"><X size={18} /></button>
         </div>
         <nav className="nav">
           {NAV.map((n) => (
@@ -116,9 +126,10 @@ export default function Layout() {
       <div className={`backdrop ${open ? 'show' : ''}`} onClick={() => setOpen(false)} />
       <div className="main">
         <header className="topbar">
-          <button className="btn btn-ghost btn-icon" onClick={() => setOpen(true)} aria-label="Open navigation"><Menu size={20} /></button>
+          <button className="btn btn-ghost btn-icon" onClick={() => setOpen(true)} aria-label="Open navigation" aria-expanded={open}><Menu size={20} /></button>
           <span className="brand"><span className="brand-mark"><Bus size={16} /></span>SBT Admin</span>
           <span className="spacer" />
+          {liveSos.some((s) => s.status === 'active') && <NavLink to="/sos" className="nav-badge" style={{ textDecoration: 'none' }} aria-label="Active SOS alerts">SOS {liveSos.filter((s) => s.status === 'active').length}</NavLink>}
           <button className="btn btn-ghost btn-icon" onClick={toggle} aria-label="Toggle theme">{theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button>
         </header>
         <main className="page"><Outlet /></main>

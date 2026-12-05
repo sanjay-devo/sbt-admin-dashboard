@@ -209,6 +209,14 @@ img { max-width: 100%; }
 .toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
 .toolbar .select { width: auto; min-width: 140px; border-radius: var(--r-pill); }
 .toolbar .input[type='date'] { width: auto; border-radius: var(--r-pill); }
+.date-filter { position: relative; display: inline-flex; flex-direction: column; gap: 2px; min-width: 150px; }
+.date-filter-label { font-size: 11px; line-height: 14px; color: var(--text-2); padding-left: 12px; }
+.date-filter .input { width: 100%; min-height: 36px; border-radius: var(--r-pill); }
+.date-filter.has-value .input { padding-right: 30px; }
+.date-filter-clear { position: absolute; right: 30px; bottom: 9px; width: 18px; height: 18px; border-radius: 50%; border: 0; background: var(--surface-2); color: var(--text-2); display: grid; place-items: center; cursor: pointer; padding: 0; }
+.toolbar .search { align-self: flex-end; }
+.toolbar > .select, .toolbar > .btn { align-self: flex-end; }
+.drawer-close { display: none; }
 
 /* ---------- Table ---------- */
 .table-wrap { overflow-x: auto; }
@@ -311,6 +319,16 @@ table.table { width: 100%; border-collapse: collapse; font-size: 14px; line-heig
 }
 @media (max-width: 1024px) {
   :root { --page-pad: 24px; }
+  /* Off-canvas drawer + hamburger topbar below 1024px (phones, phones in "desktop site" mode ~980px, tablets). */
+  .sidebar { position: fixed; left: 0; top: 0; bottom: 0; height: 100dvh; transform: translateX(-100%); transition: transform 0.18s ease; width: min(var(--sidebar-w), 86vw) !important; box-shadow: none; }
+  .sidebar.open { transform: translateX(0); box-shadow: 0 16px 48px rgba(0, 0, 0, 0.2); }
+  .sidebar.collapsed .brand-text, .sidebar.collapsed .nav-label, .sidebar.collapsed .profile-meta { display: initial; }
+  .sidebar.collapsed .sidebar-head { flex-direction: row; }
+  .sidebar.collapsed .nav-badge { display: inline; }
+  .sidebar .collapse-btn { display: none; }
+  .sidebar .drawer-close { display: inline-flex; }
+  .backdrop.show { display: block; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.35); z-index: 30; }
+  .topbar { display: flex; align-items: center; gap: 8px; height: 56px; padding: 0 12px; border-bottom: 1px solid var(--border); background: var(--canvas); position: sticky; top: 0; z-index: 20; }
   .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tracking { grid-template-columns: minmax(0, 1fr); height: auto; }
   .tracking .map { height: 60vh; }
@@ -318,18 +336,20 @@ table.table { width: 100%; border-collapse: collapse; font-size: 14px; line-heig
 }
 @media (max-width: 768px) {
   :root { --page-pad: 16px; }
-  .sidebar { position: fixed; left: 0; top: 0; transform: translateX(-100%); transition: transform 0.18s ease; width: var(--sidebar-w) !important; }
-  .sidebar.open { transform: translateX(0); }
-  .sidebar.collapsed .brand-text, .sidebar.collapsed .nav-label, .sidebar.collapsed .profile-meta { display: initial; }
-  .sidebar .collapse-btn { display: none; }
-  .backdrop.show { display: block; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.35); z-index: 30; }
-  .topbar { display: flex; align-items: center; gap: 8px; height: 56px; padding: 0 12px; border-bottom: 1px solid var(--border); background: var(--canvas); position: sticky; top: 0; z-index: 20; }
   .grid-2, .grid-3, .form-grid { grid-template-columns: minmax(0, 1fr) !important; }
   .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .kv { grid-template-columns: 1fr; gap: 2px 0; }
   .kv dd { margin-bottom: 10px; }
   .search { max-width: none; min-width: 100%; }
-  .toolbar .select, .toolbar .input[type='date'] { flex: 1; min-width: 0; }
+  .toolbar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; }
+  .toolbar > .search { grid-column: 1 / -1; }
+  .toolbar .select, .toolbar .input[type='date'], .toolbar .date-filter { width: 100%; min-width: 0; }
+  .page-head { margin-bottom: 16px; }
+  .page-actions { width: 100%; }
+  .page-actions .btn { flex: 1 1 auto; justify-content: center; }
+  .modal-backdrop { padding: 0; place-items: end center; }
+  .modal, .modal.lg { max-width: 100%; max-height: 92dvh; border-radius: var(--r-2xl) var(--r-2xl) 0 0; }
+  .modal-foot .btn { flex: 1 1 auto; justify-content: center; }
   .bar-row { grid-template-columns: 90px 1fr 44px; }
   .stat-value { font-size: 24px; line-height: 30px; }
 }

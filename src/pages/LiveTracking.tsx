@@ -72,8 +72,8 @@ export default function LiveTracking() {
       <PageHead title="Live Bus Tracking" sub={`${online} of ${rows.length} buses reporting GPS · updates in real time`} />
       <div className="toolbar">
         <SearchInput value={q} onChange={setQ} placeholder="Search bus, driver, institution" />
-        <select className="select" value={inst} onChange={(e) => setInst(e.target.value)}><option value="">All institutions</option>{institutions.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</select>
-        <select className="select" value={state} onChange={(e) => setState(e.target.value as typeof state)}><option value="">Active & inactive</option><option value="active">Active (live GPS)</option><option value="inactive">Inactive / stale</option></select>
+        <select className="select" value={inst} onChange={(e) => setInst(e.target.value)} aria-label="Institution"><option value="">All institutions</option>{institutions.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</select>
+        <select className="select" value={state} onChange={(e) => setState(e.target.value as typeof state)} aria-label="Bus state"><option value="">Active & inactive</option><option value="active">Active (live GPS)</option><option value="inactive">Inactive / stale</option></select>
       </div>
       {locs.error && <div className="section"><ErrorState error={locs.error} /></div>}
       <div className="tracking">

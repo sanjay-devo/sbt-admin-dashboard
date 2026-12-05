@@ -7,7 +7,7 @@ import { useAdminActions } from '../lib/useActions';
 import { cap, fmtDate, inRange } from '../lib/format';
 import { downloadCsv } from '../lib/csv';
 import type { InstitutionDoc } from '../lib/types';
-import { DataTable, Empty, Logo, PageHead, SearchInput, StatusBadge, type Column } from '../components/ui';
+import { DataTable, Empty, Logo, PageHead, SearchInput, StatusBadge, type Column, DateFilter } from '../components/ui';
 import InstitutionForm from '../components/InstitutionForm';
 
 export function useInstitutionCounts() {
@@ -98,8 +98,8 @@ export default function Institutions() {
         <select className="select" value={type} onChange={(e) => setType(e.target.value)} aria-label="Type"><option value="">All types</option><option value="school">School</option><option value="college">College</option></select>
         <select className="select" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status"><option value="">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option><option value="suspended">Suspended</option></select>
         <select className="select" value={state} onChange={(e) => setState(e.target.value)} aria-label="State"><option value="">All states</option>{states.map((s) => <option key={s}>{s}</option>)}</select>
-        <input className="input" type="date" value={from} onChange={(e) => setFrom(e.target.value)} aria-label="Registered from" />
-        <input className="input" type="date" value={to} onChange={(e) => setTo(e.target.value)} aria-label="Registered to" />
+        <DateFilter label="Registered from" value={from} onChange={setFrom} />
+        <DateFilter label="Registered to" value={to} onChange={setTo} />
       </div>
       {usersTruncated && <div className="caption" style={{ marginBottom: 8 }}>Student/driver counts are based on the first 5,000 user records loaded.</div>}
       <div className="card">

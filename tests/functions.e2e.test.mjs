@@ -43,6 +43,23 @@ const c2 = await call('createInstitution', { institution: { ...inst, name: 'LNCT
 ok('createInstitution college (no admin)', /^COL-/.test(c2.institution_id));
 await rejects('duplicate institution email rejected', call('createInstitution', { institution: inst }), 'already-exists');
 await rejects('invalid PIN rejected', call('createInstitution', { institution: { ...inst, email: 'z@sbt.test', pin_code: '12' } }), 'invalid-argument');
+// Logo is optional: omitted, null and '' must all be accepted (dashboard sends no logo_url when none is chosen).
+{
+  const base = { ...inst, institution_type: 'school', contact_person: 'No Logo' };
+  const n1 = await call('createInstitution', { institution: { ...base, name: 'No Logo School A', email: 'nologo-a@sbt.test' } });
+  const d1 = await afs.doc(`institutions/${n1.institution_id}`).get();
+  ok('createInstitution without logo_url (omitted)', d1.exists && d1.get('logo_url') === '', n1.institution_id);
+  const n2 = await call('createInstitution', { institution: { ...base, name: 'No Logo School B', email: 'nologo-b@sbt.test', logo_url: null } });
+  ok('createInstitution with logo_url null', (await afs.doc(`institutions/${n2.institution_id}`).get()).get('logo_url') === '');
+  const n3 = await call('createInstitution', { institution: { ...base, name: 'No Logo School C', email: 'nologo-c@sbt.test', logo_url: '' } });
+  ok('createInstitution with logo_url empty string', (await afs.doc(`institutions/${n3.institution_id}`).get()).get('logo_url') === '');
+  const logo = 'https://firebasestorage.googleapis.com/v0/b/demo-sbt.appspot.com/o/institution_logos%2Fx.png?alt=media';
+  await call('updateInstitution', { institution_id: n1.institution_id, fields: { logo_url: logo } });
+  ok('updateInstitution sets a Storage logo', (await afs.doc(`institutions/${n1.institution_id}`).get()).get('logo_url') === logo);
+  await call('updateInstitution', { institution_id: n1.institution_id, fields: { logo_url: '' } });
+  ok('updateInstitution clears logo with empty string', (await afs.doc(`institutions/${n1.institution_id}`).get()).get('logo_url') === '');
+  await rejects('non-Storage logo URL rejected', call('createInstitution', { institution: { ...base, name: 'Bad Logo School', email: 'badlogo@sbt.test', logo_url: 'https://evil.example/x.png' } }), 'invalid-argument');
+}
 const ri = await afs.doc(`institutions/${c1.institution_id}`).get();
 ok('institution doc fields', ri.get('institution_id') === c1.institution_id && ri.get('admin_uid') === c1.admin_uid && ri.get('status') === 'active');
 const adminUser = await aau.getUser(c1.admin_uid);
@@ -131,8 +148,9 @@ for (let k = 0; k < 6; k++) {
 }
 // SOS from driver → onSosCreated mirrors it
 await adb.ref('sos_alerts/sos1').set({ driver_id: drivers[0].uid, driver_name: 'Ramesh Kumar', bus_id: 'bus0', institution_id: c1.institution_id, latitude: 23.2333, longitude: 77.4343, message: 'Engine smoke near Kolar', created_at: now });
-await new Promise((r) => setTimeout(r, 3500));
-const sos = await afs.doc('sos_alerts/sos1').get();
+// The RTDB trigger can cold-start slowly in the emulator: poll up to 20 s instead of a fixed sleep.
+let sos = await afs.doc('sos_alerts/sos1').get();
+for (let w = 0; w < 40 && !(sos.exists && sos.get('bus_number')); w++) { await new Promise((r) => setTimeout(r, 500)); sos = await afs.doc('sos_alerts/sos1').get(); }
 ok('SOS mirrored to Firestore', sos.exists && sos.get('status') === 'active' && sos.get('driver_name') === 'Ramesh Kumar' && sos.get('bus_number') === 'MP04 AB 1234', JSON.stringify({ dn: sos.get('driver_name'), bn: sos.get('bus_number') }));
 await call('updateSosAlert', { alert_id: 'sos1', status: 'acknowledged' });
 ok('SOS acknowledged (RTDB + Firestore)', (await adb.ref('sos_alerts/sos1/status').get()).val() === 'acknowledged' && (await afs.doc('sos_alerts/sos1').get()).get('status') === 'acknowledged');

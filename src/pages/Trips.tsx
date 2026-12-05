@@ -8,7 +8,7 @@ import { mapActiveTrip } from '../lib/rtdb';
 import { fmtDateTime, fmtKm, inRange, normTripStatus, toMillis } from '../lib/format';
 import { downloadCsv } from '../lib/csv';
 import type { TripDoc } from '../lib/types';
-import { DataTable, Empty, PageHead, SearchInput, StatusBadge, Tabs, type Column } from '../components/ui';
+import { DataTable, Empty, PageHead, SearchInput, StatusBadge, Tabs, type Column, DateFilter } from '../components/ui';
 
 type Tab = 'all' | 'active' | 'completed' | 'cancelled';
 
@@ -73,9 +73,9 @@ export default function Trips() {
       <Tabs<Tab> value={tab} onChange={setTab} tabs={[{ id: 'all', label: 'All', count: merged.length }, { id: 'active', label: 'Active', count: count('active') }, { id: 'completed', label: 'Completed', count: count('completed') }, { id: 'cancelled', label: 'Cancelled', count: count('cancelled') }]} />
       <div className="toolbar">
         <SearchInput value={q} onChange={setQ} placeholder="Search trip ID, bus, driver, route" />
-        <select className="select" value={inst} onChange={(e) => setInst(e.target.value)}><option value="">All institutions</option>{institutions.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</select>
-        <input className="input" type="date" value={from} onChange={(e) => setFrom(e.target.value)} aria-label="From" />
-        <input className="input" type="date" value={to} onChange={(e) => setTo(e.target.value)} aria-label="To" />
+        <select className="select" value={inst} onChange={(e) => setInst(e.target.value)} aria-label="Institution"><option value="">All institutions</option>{institutions.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</select>
+        <DateFilter label="From" value={from} onChange={setFrom} />
+        <DateFilter label="To" value={to} onChange={setTo} />
       </div>
       <div className="card">
         <DataTable rows={rows} columns={cols} loading={trips.loading} error={trips.error} onRowClick={(t) => nav(`/trips/${t.id}`)} empty={<Empty title="No trips found" text="Trips recorded by drivers in the Android app appear here." />} />

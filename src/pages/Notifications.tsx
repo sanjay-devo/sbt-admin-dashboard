@@ -117,10 +117,10 @@ export default function Notifications() {
               <Field label="Title *" error={errors.title} full><input className="input" value={title} maxLength={100} onChange={(e) => setTitle(e.target.value)} /></Field>
               <Field label="Message *" error={errors.message} hint={`${message.length}/1000`} full><textarea className="textarea" value={message} maxLength={1000} onChange={(e) => setMessage(e.target.value)} /></Field>
               <Field label="Target audience *">
-                <select className="select" value={audience} onChange={(e) => { setAudience(e.target.value); setErrors({}); }}>{AUDIENCES.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}</select>
+                <select className="select" value={audience} onChange={(e) => { setAudience(e.target.value); setErrors({}); }} aria-label="Audience">{AUDIENCES.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}</select>
               </Field>
               <Field label="Notification type *">
-                <select className="select" value={type} onChange={(e) => setType(e.target.value)}>{TYPES.map((t) => <option key={t} value={t}>{cap(t)}</option>)}</select>
+                <select className="select" value={type} onChange={(e) => setType(e.target.value)} aria-label="Notification type">{TYPES.map((t) => <option key={t} value={t}>{cap(t)}</option>)}</select>
               </Field>
             </div>
 
@@ -173,7 +173,7 @@ export default function Notifications() {
       {tab === 'history' && (
         <>
           <div className="toolbar">
-            <select className="select" value={statusF} onChange={(e) => setStatusF(e.target.value)}><option value="">All statuses</option><option value="sent">Sent</option><option value="partial">Partial</option><option value="failed">Failed</option><option value="no_recipients">No recipients</option></select>
+            <select className="select" value={statusF} onChange={(e) => setStatusF(e.target.value)} aria-label="Status"><option value="">All statuses</option><option value="sent">Sent</option><option value="partial">Partial</option><option value="failed">Failed</option><option value="no_recipients">No recipients</option></select>
           </div>
           <div className="card"><DataTable rows={histRows} columns={cols} loading={hist.loading} error={hist.error} onRowClick={setView} empty={<Empty title="No notifications yet" text="Sent notifications and their delivery status appear here." />} /></div>
         </>

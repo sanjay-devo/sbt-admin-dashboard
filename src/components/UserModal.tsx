@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CheckCircle2, XCircle, Ban, Power, KeyRound } from 'lucide-react';
+import { CheckCircle2, XCircle, Ban, Power, KeyRound, Plus } from 'lucide-react';
 import { useData } from '../context/DataContext';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -8,6 +8,7 @@ import { api } from '../lib/api';
 import { cap, fmtDateTime } from '../lib/format';
 import { ROLES, type Role, type UserDoc } from '../lib/types';
 import { Avatar, CopyField, Modal, StatusBadge } from './ui';
+import InstitutionForm from './InstitutionForm';
 
 export default function UserModal({ user, onClose }: { user: UserDoc; onClose: () => void }) {
   const { instMap, institutions, userMap } = useData();
@@ -19,9 +20,14 @@ export default function UserModal({ user, onClose }: { user: UserDoc; onClose: (
   const [role, setRole] = useState<Role | ''>(live.role || '');
   const [inst, setInst] = useState(live.institution_id || '');
   // New Android registrations (role `user`) are approved *as* a role in an institution (defaults to the one requested).
-  const [asRole, setAsRole] = useState<Role>('student');
+  const [asRole, setAsRole] = useState<Role | ''>('');
   const [asInst, setAsInst] = useState(live.institution_id || live.requested_institution_id || '');
+  const [createInst, setCreateInst] = useState(false);
   const requestedName = live.requested_institution_id ? (instMap.get(live.requested_institution_id)?.name || live.requested_institution_id) : live.requested_institution_name || '';
+  // Requested by name only (typed at registration, not picked from the list) or the requested id no longer exists.
+  const requestedMissing = !!requestedName && !(live.requested_institution_id && instMap.get(live.requested_institution_id));
+  const asInstValid = !!asInst && instMap.has(asInst);
+  const approveBlocker = !asRole ? 'Choose a role to approve as.' : !asInstValid ? (asInst && institutions.length ? 'The selected institution no longer exists — choose another.' : 'Choose an institution.') : null;
   const [link, setLink] = useState<string | null>(null);
   const [linkBusy, setLinkBusy] = useState(false);
 
@@ -66,19 +72,35 @@ export default function UserModal({ user, onClose }: { user: UserDoc; onClose: (
           <>
             {live.approval_status === 'pending' && live.role === 'user' && (
               <div className="card card-pad stack" style={{ gap: 10 }}>
-                <span className="small">New registration from the Android app. Choose what to approve this person as.</span>
-                <div className="row row-wrap">
-                  <select className="select" value={asRole} onChange={(e) => setAsRole(e.target.value as Role)} aria-label="Approve as role">
-                    <option value="student">Student</option>
-                    <option value="driver">Driver</option>
-                    <option value="school">Department (school / college admin)</option>
-                  </select>
-                  <select className="select" value={asInst} onChange={(e) => setAsInst(e.target.value)} aria-label="Institution">
-                    <option value="">Select institution</option>
-                    {institutions.map((i) => <option key={i.id} value={i.id}>{i.name}{i.id === live.requested_institution_id ? ' (requested)' : ''}</option>)}
-                  </select>
+                <span className="small">New registration from the Android app. Choose the role and institution to approve this person as.</span>
+                <div className="form-grid">
+                  <div className="field">
+                    <label>Approve as *</label>
+                    <select className="select" value={asRole} onChange={(e) => setAsRole(e.target.value as Role)} aria-label="Approve as role">
+                      <option value="" disabled>Select role</option>
+                      <option value="student">Student</option>
+                      <option value="driver">Driver</option>
+                      <option value="school">Department (school / college admin)</option>
+                    </select>
+                  </div>
+                  <div className="field">
+                    <label>Institution *</label>
+                    <select className="select" value={asInstValid ? asInst : ''} onChange={(e) => setAsInst(e.target.value)} aria-label="Institution">
+                      <option value="" disabled>{institutions.length ? 'Select institution' : 'No institutions yet'}</option>
+                      {institutions.map((i) => <option key={i.id} value={i.id}>{i.name}{i.id === live.requested_institution_id ? ' (requested)' : ''}{i.status !== 'active' ? ` · ${i.status}` : ''}</option>)}
+                    </select>
+                  </div>
+                </div>
+                {requestedMissing && (
+                  <div className="alert warning small" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                    <span style={{ flex: 1, minWidth: 180 }}>Requested <b>{requestedName}</b>, which is not in the institution list.</span>
+                    <button type="button" className="btn btn-soft btn-sm" onClick={() => setCreateInst(true)}><Plus size={14} /> Create “{requestedName}”</button>
+                  </div>
+                )}
+                {approveBlocker && <span className="hint">{approveBlocker}</span>}
+                <div className="row row-wrap" style={{ justifyContent: 'flex-end' }}>
                   <button className="btn btn-danger btn-sm" disabled={!!a.busy} onClick={() => a.setApproval(live, 'rejected')}><XCircle size={14} /> Reject</button>
-                  <button className="btn btn-primary btn-sm" disabled={!!a.busy || !asInst} onClick={() => a.setApproval(live, 'approved', { role: asRole, institution_id: asInst })}><CheckCircle2 size={14} /> Approve</button>
+                  <button className="btn btn-primary btn-sm" disabled={!!a.busy || !!approveBlocker} onClick={() => asRole && a.setApproval(live, 'approved', { role: asRole, institution_id: asInst })}><CheckCircle2 size={14} /> {a.busy === 'appr:' + live.id ? 'Approving…' : 'Approve'}</button>
                 </div>
               </div>
             )}
@@ -96,7 +118,7 @@ export default function UserModal({ user, onClose }: { user: UserDoc; onClose: (
               <div className="field">
                 <label>Role</label>
                 <div className="row">
-                  <select className="select" value={role} onChange={(e) => setRole(e.target.value as Role)}>
+                  <select className="select" value={role} onChange={(e) => setRole(e.target.value as Role)} aria-label="Role">
                     <option value="" disabled>Select role</option>
                     {ROLES.map((r) => <option key={r} value={r}>{r === 'user' ? 'Unassigned (new)' : r === 'school' ? 'School / college admin' : cap(r)}</option>)}
                   </select>
@@ -107,7 +129,7 @@ export default function UserModal({ user, onClose }: { user: UserDoc; onClose: (
               <div className="field">
                 <label>Institution</label>
                 <div className="row">
-                  <select className="select" value={inst} onChange={(e) => setInst(e.target.value)}>
+                  <select className="select" value={inst} onChange={(e) => setInst(e.target.value)} aria-label="Institution">
                     <option value="">No institution</option>
                     {institutions.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
                   </select>
@@ -126,6 +148,7 @@ export default function UserModal({ user, onClose }: { user: UserDoc; onClose: (
           </>
         )}
       </div>
+      {createInst && <InstitutionForm prefill={{ name: requestedName }} onClose={() => setCreateInst(false)} onSaved={(id) => setAsInst(id)} />}
     </Modal>
   );
 }

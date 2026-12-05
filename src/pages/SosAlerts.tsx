@@ -93,7 +93,7 @@ export default function SosAlerts() {
       )}
       <Tabs<Tab> value={tab} onChange={setTab} tabs={[{ id: 'open', label: 'Open', count: n('active') + n('acknowledged') }, { id: 'active', label: 'Active', count: n('active') }, { id: 'acknowledged', label: 'Acknowledged', count: n('acknowledged') }, { id: 'resolved', label: 'Resolved', count: n('resolved') }, { id: 'all', label: 'All', count: alerts.length }]} />
       <div className="toolbar">
-        <select className="select" value={inst} onChange={(e) => setInst(e.target.value)}><option value="">All institutions</option>{institutions.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</select>
+        <select className="select" value={inst} onChange={(e) => setInst(e.target.value)} aria-label="Institution"><option value="">All institutions</option>{institutions.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</select>
       </div>
       <div className="card">
         <DataTable rows={rows} columns={cols} loading={rt.loading && hist.loading} error={rt.error && hist.error ? rt.error : null} onRowClick={setView} empty={<Empty icon={<ShieldCheck size={28} strokeWidth={1.5} />} title={tab === 'open' ? 'No open emergencies' : 'No alerts'} text="SOS alerts raised from the driver app appear here instantly." />} />

@@ -1,16 +1,22 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AlertTriangle, ChevronLeft, ChevronRight, Copy, Inbox, Search, X } from 'lucide-react';
 import { cap, initials } from '../lib/format';
 
 /* ---------- Modal ---------- */
+const modalStack: symbol[] = [];
 export function Modal({ title, children, footer, onClose, size }: { title: ReactNode; children: ReactNode; footer?: ReactNode; onClose: () => void; size?: 'lg' }) {
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    // Only the top-most modal reacts to Escape (modals can be stacked, e.g. "create institution" from a user profile).
+    const token = Symbol('modal');
+    modalStack.push(token);
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && modalStack[modalStack.length - 1] === token && closeRef.current();
     document.addEventListener('keydown', onKey);
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = prev; };
-  }, [onClose]);
+    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = prev; modalStack.splice(modalStack.indexOf(token), 1); };
+  }, []);
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className={`modal ${size || ''}`} role="dialog" aria-modal="true">
@@ -119,6 +125,20 @@ export function SearchInput({ value, onChange, placeholder = 'Search…' }: { va
       <Search size={16} />
       <input className="input" type="search" value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
     </div>
+  );
+}
+
+/**
+ * Date filter with a visible label. Mobile browsers render an empty `<input type="date">` as a
+ * blank box (no placeholder), so the label is always shown and a clear button resets it.
+ */
+export function DateFilter({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  return (
+    <label className={`date-filter ${value ? 'has-value' : ''}`}>
+      <span className="date-filter-label">{label}</span>
+      <input className="input" type="date" value={value} onChange={(e) => onChange(e.target.value)} aria-label={label} />
+      {value && <button type="button" className="date-filter-clear" onClick={(e) => { e.preventDefault(); onChange(''); }} aria-label={`Clear ${label}`}><X size={12} /></button>}
+    </label>
   );
 }
 

@@ -8,7 +8,7 @@ import { mapActiveTrip, mapBusLocation } from '../lib/rtdb';
 import { fmtDate, fmtNum, inRange, timeAgo, cap, toMillis } from '../lib/format';
 import { usePlatformSettings } from '../lib/settings';
 import type { ActivityDoc, NotificationDoc } from '../lib/types';
-import { Empty, ErrorState, Loading, Logo, PageHead, Stat, StatusBadge, Avatar } from '../components/ui';
+import { Empty, ErrorState, Loading, Logo, PageHead, Stat, StatusBadge, Avatar, DateFilter } from '../components/ui';
 import BusMap, { type MapPoint } from '../components/BusMap';
 
 export default function Overview() {
@@ -67,8 +67,8 @@ export default function Overview() {
               <option value="">All institutions</option>
               {institutions.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
             </select>
-            <input className="input" type="date" value={from} onChange={(e) => setFrom(e.target.value)} aria-label="From date" />
-            <input className="input" type="date" value={to} onChange={(e) => setTo(e.target.value)} aria-label="To date" />
+            <DateFilter label="From" value={from} onChange={setFrom} />
+            <DateFilter label="To" value={to} onChange={setTo} />
           </div>
         }
       />

@@ -59,7 +59,7 @@ export default function InviteAdminModal({ institutionId, onClose }: { instituti
       <form className="stack" onSubmit={submit} noValidate>
         {err && <Alert kind="danger">{err}</Alert>}
         <Field label="Institution *" error={errors.inst}>
-          <select className="select" value={inst} onChange={(e) => setInst(e.target.value)} disabled={!!institutionId}>
+          <select className="select" value={inst} onChange={(e) => setInst(e.target.value)} disabled={!!institutionId} aria-label="Institution">
             <option value="">Select institution</option>
             {institutions.map((i) => <option key={i.id} value={i.id}>{i.name} ({i.institution_type})</option>)}
           </select>
