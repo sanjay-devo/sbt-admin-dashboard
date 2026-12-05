@@ -4,6 +4,7 @@ import { useData } from '../context/DataContext';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { useAdminActions } from '../lib/useActions';
+import { useDocument } from '../lib/hooks';
 import { api } from '../lib/api';
 import { cap, fmtDateTime } from '../lib/format';
 import { ROLES, type Role, type UserDoc } from '../lib/types';
@@ -11,11 +12,13 @@ import { Avatar, CopyField, Modal, StatusBadge } from './ui';
 import InstitutionForm from './InstitutionForm';
 
 export default function UserModal({ user, onClose }: { user: UserDoc; onClose: () => void }) {
-  const { instMap, institutions, userMap } = useData();
+  const { instMap, institutions } = useData();
   const { user: me } = useAuth();
   const toast = useToast();
   const a = useAdminActions();
-  const live = userMap.get(user.id) || user; // stay in sync with realtime updates
+  // Live listener on just this user's document keeps the modal in sync after actions (was: a 5,000-user listener).
+  const doc = useDocument<UserDoc>(`users/${user.id}`);
+  const live = doc.data || user;
   const isSelf = me?.uid === live.id;
   const [role, setRole] = useState<Role | ''>(live.role || '');
   const [inst, setInst] = useState(live.institution_id || '');
@@ -100,7 +103,7 @@ export default function UserModal({ user, onClose }: { user: UserDoc; onClose: (
                 {approveBlocker && <span className="hint">{approveBlocker}</span>}
                 <div className="row row-wrap" style={{ justifyContent: 'flex-end' }}>
                   <button className="btn btn-danger btn-sm" disabled={!!a.busy} onClick={() => a.setApproval(live, 'rejected')}><XCircle size={14} /> Reject</button>
-                  <button className="btn btn-primary btn-sm" disabled={!!a.busy || !!approveBlocker} onClick={() => asRole && a.setApproval(live, 'approved', { role: asRole, institution_id: asInst })}><CheckCircle2 size={14} /> {a.busy === 'appr:' + live.id ? 'Approving…' : 'Approve'}</button>
+                  <button className="btn btn-primary btn-sm" aria-busy={a.busy === 'appr:' + live.id || undefined} disabled={!!a.busy || !!approveBlocker} onClick={() => asRole && a.setApproval(live, 'approved', { role: asRole, institution_id: asInst })}><CheckCircle2 size={14} /> {a.busy === 'appr:' + live.id ? 'Approving…' : 'Approve'}</button>
                 </div>
               </div>
             )}
@@ -109,7 +112,7 @@ export default function UserModal({ user, onClose }: { user: UserDoc; onClose: (
                 <span className="small">This registration is awaiting approval.</span>
                 <div className="row">
                   <button className="btn btn-danger btn-sm" disabled={!!a.busy} onClick={() => a.setApproval(live, 'rejected')}><XCircle size={14} /> Reject</button>
-                  <button className="btn btn-primary btn-sm" disabled={!!a.busy} onClick={() => a.setApproval(live, 'approved')}><CheckCircle2 size={14} /> Approve</button>
+                  <button className="btn btn-primary btn-sm" disabled={!!a.busy} aria-busy={a.busy === 'appr:' + live.id || undefined} onClick={() => a.setApproval(live, 'approved')}><CheckCircle2 size={14} /> {a.busy === 'appr:' + live.id ? 'Approving…' : 'Approve'}</button>
                 </div>
               </div>
             )}
@@ -122,7 +125,7 @@ export default function UserModal({ user, onClose }: { user: UserDoc; onClose: (
                     <option value="" disabled>Select role</option>
                     {ROLES.map((r) => <option key={r} value={r}>{r === 'user' ? 'Unassigned (new)' : r === 'school' ? 'School / college admin' : cap(r)}</option>)}
                   </select>
-                  <button className="btn btn-soft btn-sm" disabled={!role || role === live.role || !!a.busy} onClick={() => role && a.setRole(live, role)}>Save</button>
+                  <button className="btn btn-soft btn-sm" disabled={!role || role === live.role || !!a.busy} aria-busy={a.busy === 'role:' + live.id || undefined} onClick={() => role && a.setRole(live, role)}>{a.busy === 'role:' + live.id ? 'Saving…' : 'Save'}</button>
                 </div>
                 <span className="hint">School and college admins share the <span className="mono">school</span> role.</span>
               </div>
@@ -133,15 +136,15 @@ export default function UserModal({ user, onClose }: { user: UserDoc; onClose: (
                     <option value="">No institution</option>
                     {institutions.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
                   </select>
-                  <button className="btn btn-soft btn-sm" disabled={inst === (live.institution_id || '') || !!a.busy} onClick={() => a.setInstitution(live, inst || null, instMap.get(inst)?.name)}>Save</button>
+                  <button className="btn btn-soft btn-sm" disabled={inst === (live.institution_id || '') || !!a.busy} aria-busy={a.busy === 'inst-assign:' + live.id || undefined} onClick={() => a.setInstitution(live, inst || null, instMap.get(inst)?.name)}>{a.busy === 'inst-assign:' + live.id ? 'Saving…' : 'Save'}</button>
                 </div>
               </div>
             </div>
 
             <div className="row row-wrap">
-              {status !== 'active' && <button className="btn btn-primary btn-sm" disabled={!!a.busy} onClick={() => a.setUserStatus(live, 'active')}><CheckCircle2 size={14} /> Activate</button>}
-              {status === 'active' && <button className="btn btn-secondary btn-sm" disabled={!!a.busy} onClick={() => a.setUserStatus(live, 'inactive')}><Power size={14} /> Deactivate</button>}
-              {status !== 'suspended' && <button className="btn btn-danger btn-sm" disabled={!!a.busy} onClick={() => a.setUserStatus(live, 'suspended')}><Ban size={14} /> Suspend</button>}
+              {status !== 'active' && <button className="btn btn-primary btn-sm" disabled={!!a.busy} aria-busy={a.busy === 'user:' + live.id || undefined} onClick={() => a.setUserStatus(live, 'active')}><CheckCircle2 size={14} /> Activate</button>}
+              {status === 'active' && <button className="btn btn-secondary btn-sm" disabled={!!a.busy} aria-busy={a.busy === 'user:' + live.id || undefined} onClick={() => a.setUserStatus(live, 'inactive')}><Power size={14} /> Deactivate</button>}
+              {status !== 'suspended' && <button className="btn btn-danger btn-sm" disabled={!!a.busy} aria-busy={a.busy === 'user:' + live.id || undefined} onClick={() => a.setUserStatus(live, 'suspended')}><Ban size={14} /> Suspend</button>}
               <button className="btn btn-secondary btn-sm" disabled={linkBusy || !live.email} onClick={genLink}><KeyRound size={14} /> {linkBusy ? 'Generating…' : 'Password reset link'}</button>
             </div>
             {link && <CopyField value={link} onCopied={() => toast('success', 'Link copied')} />}

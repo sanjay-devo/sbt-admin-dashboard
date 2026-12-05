@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { UserPlus, Eye, ArrowLeftRight, Power, CheckCircle2, KeyRound } from 'lucide-react';
 import { useData } from '../context/DataContext';
-import { useDebounced } from '../lib/hooks';
+import { where } from 'firebase/firestore';
+import { useCollection, useDebounced } from '../lib/hooks';
 import { useAdminActions } from '../lib/useActions';
 import { useConfirm } from '../context/ConfirmContext';
 import { useToast } from '../context/ToastContext';
@@ -15,7 +16,9 @@ import UserModal from '../components/UserModal';
 
 export default function SchoolAdmins() {
   const [params, setParams] = useSearchParams();
-  const { users, usersLoading, usersError, instMap, institutions } = useData();
+  const { instMap, institutions } = useData();
+  // Only department/school admins are read (role == 'school'), not the whole users collection.
+  const adminsQ = useCollection<UserDoc>('users', [where('role', '==', 'school')], 'school-admins');
   const a = useAdminActions();
   const confirm = useConfirm();
   const toast = useToast();
@@ -32,7 +35,7 @@ export default function SchoolAdmins() {
 
   useEffect(() => { if (params.get('invite')) { params.delete('invite'); setParams(params, { replace: true }); } }, [params, setParams]);
 
-  const admins = useMemo(() => users.filter((u) => u.role === 'school'), [users]);
+  const admins = adminsQ.data;
   const rows = useMemo(() => {
     const s = dq.trim().toLowerCase();
     return admins.filter((u) => {
@@ -79,7 +82,7 @@ export default function SchoolAdmins() {
         <div className="actions" onClick={(e) => e.stopPropagation()}>
           <button className="btn btn-ghost btn-icon" title="View details" onClick={() => setView(u)}><Eye size={16} /></button>
           <button className="btn btn-ghost btn-icon" title="Change institution" onClick={() => { setReassign(u); setTarget(u.institution_id || ''); }}><ArrowLeftRight size={16} /></button>
-          <button className="btn btn-ghost btn-icon" title={(u.status || 'active') === 'active' ? 'Deactivate access' : 'Activate access'} disabled={!!a.busy} onClick={() => toggleAccess(u)}>
+          <button className="btn btn-ghost btn-icon" title={(u.status || 'active') === 'active' ? 'Deactivate access' : 'Activate access'} disabled={!!a.busy} aria-busy={a.busy === 'acc:' + u.id || undefined} onClick={() => toggleAccess(u)}>
             {(u.status || 'active') === 'active' ? <Power size={16} /> : <CheckCircle2 size={16} />}
           </button>
           <button className="btn btn-ghost btn-icon" title="Reset account access" disabled={!u.email} onClick={() => resetAccess(u)}><KeyRound size={16} /></button>
@@ -98,13 +101,13 @@ export default function SchoolAdmins() {
         <select className="select" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Access"><option value="">Any access</option><option value="active">Active</option><option value="inactive">Inactive</option><option value="suspended">Suspended</option></select>
       </div>
       <div className="card">
-        <DataTable rows={rows} columns={cols} loading={usersLoading} error={usersError} onRowClick={setView} empty={<Empty title="No administrators" text="Invite an administrator for each school or college." action={<button className="btn btn-primary" onClick={() => setInvite(true)}><UserPlus size={16} /> Invite administrator</button>} />} />
+        <DataTable rows={rows} columns={cols} loading={adminsQ.loading} error={adminsQ.error} onRowClick={setView} empty={<Empty title="No administrators" text="Invite an administrator for each school or college." action={<button className="btn btn-primary" onClick={() => setInvite(true)}><UserPlus size={16} /> Invite administrator</button>} />} />
       </div>
 
       {invite && <InviteAdminModal onClose={() => setInvite(false)} />}
       {view && <UserModal user={view} onClose={() => setView(null)} />}
       {reassign && (
-        <Modal title="Change institution assignment" onClose={() => setReassign(null)} footer={<><button className="btn btn-secondary" onClick={() => setReassign(null)}>Cancel</button><button className="btn btn-primary" disabled={!target || target === reassign.institution_id || !!a.busy} onClick={doReassign}>Reassign</button></>}>
+        <Modal title="Change institution assignment" onClose={() => setReassign(null)} footer={<><button className="btn btn-secondary" onClick={() => setReassign(null)}>Cancel</button><button className="btn btn-primary" disabled={!target || target === reassign.institution_id || !!a.busy} aria-busy={a.busy === 're:' + reassign.id || undefined} onClick={doReassign}>{a.busy === 're:' + reassign.id ? 'Reassigning…' : 'Reassign'}</button></>}>
           <div className="stack">
             <div className="small">Move <b>{reassign.name || reassign.email}</b> to another institution. Their access in the Android app will switch to the new institution's data only.</div>
             <Field label="New institution">

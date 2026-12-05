@@ -3,8 +3,9 @@ import { useSearchParams } from 'react-router-dom';
 import { orderBy, limit } from 'firebase/firestore';
 import { MapPin, Eye, CheckCheck, ShieldCheck, Siren } from 'lucide-react';
 import { useData, busLabel } from '../context/DataContext';
-import { useCollection, useRtdbList, useTick } from '../lib/hooks';
-import { mapSosRt } from '../lib/rtdb';
+import { useCollection, useTick } from '../lib/hooks';
+import { useLiveSos } from '../lib/live';
+import { useUsers } from '../lib/users';
 import { api } from '../lib/api';
 import { useToast } from '../context/ToastContext';
 import { useConfirm } from '../context/ConfirmContext';
@@ -18,10 +19,10 @@ type Tab = 'open' | 'active' | 'acknowledged' | 'resolved' | 'all';
 export default function SosAlerts() {
   useTick(15000);
   const [params, setParams] = useSearchParams();
-  const { instMap, busMap, userMap, institutions } = useData();
+  const { instMap, busMap, institutions } = useData();
   const toast = useToast();
   const confirm = useConfirm();
-  const rt = useRtdbList<SosDoc>('sos_alerts', mapSosRt);
+  const rt = useLiveSos();
   const hist = useCollection<SosDoc>('sos_alerts', [orderBy('created_at', 'desc'), limit(500)], 'all');
   const [tab, setTab] = useState<Tab>('open');
   const [inst, setInst] = useState('');
@@ -35,9 +36,11 @@ export default function SosAlerts() {
   const alerts = useMemo(() => {
     const m = new Map<string, SosDoc>();
     hist.data.forEach((a) => m.set(a.id, { ...a, source: 'firestore' }));
-    rt.data.forEach((a) => { const ex = m.get(a.id); m.set(a.id, ex ? { ...ex, ...a, status: pickStatus(ex.status, a.status) } : a); });
+    rt.list.forEach((a) => { const ex = m.get(a.id); m.set(a.id, ex ? { ...ex, ...a, status: pickStatus(ex.status, a.status) } : a); });
     return [...m.values()].sort((a, b) => toMillis(b.created_at) - toMillis(a.created_at));
-  }, [rt.data, hist.data]);
+  }, [rt.list, hist.data]);
+  // Drivers / acknowledging admins of the alerts shown — read by id, not the whole users collection.
+  const userMap = useUsers(useMemo(() => alerts.flatMap((a) => [a.driver_id, a.acknowledged_by, a.resolved_by]), [alerts]));
 
   useEffect(() => {
     const id = params.get('alert');

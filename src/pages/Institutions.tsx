@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Plus, Eye, Pencil, Power, Ban, CheckCircle2, Building2, Download } from 'lucide-react';
 import { useData } from '../context/DataContext';
-import { useDebounced } from '../lib/hooks';
+import { fetchCounts, peekCount, useCountsVersion, useDebounced, type CountFilter } from '../lib/hooks';
 import { useAdminActions } from '../lib/useActions';
 import { cap, fmtDate, inRange } from '../lib/format';
 import { downloadCsv } from '../lib/csv';
@@ -10,21 +10,37 @@ import type { InstitutionDoc } from '../lib/types';
 import { DataTable, Empty, Logo, PageHead, SearchInput, StatusBadge, type Column, DateFilter } from '../components/ui';
 import InstitutionForm from '../components/InstitutionForm';
 
+const studentsF = (id: string): CountFilter[] => [['institution_id', '==', id], ['role', '==', 'student']];
+const driversF = (id: string): CountFilter[] => [['institution_id', '==', id], ['role', '==', 'driver']];
+
+/**
+ * Students / drivers per institution from aggregation queries (2 small count queries per institution,
+ * cached and shared with Reports) instead of downloading every user. Buses come from the static bus list.
+ * Values are null until loaded.
+ */
 export function useInstitutionCounts() {
-  const { users, buses } = useData();
+  const { institutions, buses } = useData();
+  const idsKey = institutions.map((i) => i.id).join(',');
+  useEffect(() => {
+    if (!idsKey) return;
+    const ids = idsKey.split(',');
+    void fetchCounts(ids.flatMap((id) => [{ path: 'users', filters: studentsF(id) }, { path: 'users', filters: driversF(id) }]));
+  }, [idsKey]);
+  const version = useCountsVersion();
   return useMemo(() => {
-    const m = new Map<string, { students: number; drivers: number; buses: number }>();
-    const get = (id: string) => { let c = m.get(id); if (!c) { c = { students: 0, drivers: 0, buses: 0 }; m.set(id, c); } return c; };
-    users.forEach((u) => { if (!u.institution_id) return; if (u.role === 'student') get(u.institution_id).students++; if (u.role === 'driver') get(u.institution_id).drivers++; });
-    buses.forEach((b) => { if (b.institution_id) get(b.institution_id).buses++; });
+    const m = new Map<string, { students: number | null; drivers: number | null; buses: number }>();
+    for (const i of institutions) m.set(i.id, { students: peekCount('users', studentsF(i.id)), drivers: peekCount('users', driversF(i.id)), buses: 0 });
+    buses.forEach((b) => { const c = b.institution_id && m.get(b.institution_id); if (c) c.buses++; });
     return m;
-  }, [users, buses]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [institutions, buses, version]);
 }
+const countCell = (n: number | null | undefined) => (n === null || n === undefined ? <span className="skeleton" style={{ display: 'inline-block', width: 24 }} /> : n);
 
 export default function Institutions() {
   const nav = useNavigate();
   const [params, setParams] = useSearchParams();
-  const { institutions, institutionsLoading, institutionsError, usersTruncated } = useData();
+  const { institutions, institutionsLoading, institutionsError } = useData();
   const counts = useInstitutionCounts();
   const actions = useAdminActions();
   const [q, setQ] = useState('');
@@ -52,14 +68,14 @@ export default function Institutions() {
     });
   }, [institutions, dq, type, status, state, from, to]);
 
-  const cols: Column<InstitutionDoc>[] = [
+  const cols: Column<InstitutionDoc>[] = useMemo(() => [
     { key: 'name', label: 'Institution', render: (i) => <div className="row" style={{ gap: 10, minWidth: 200 }}><Logo name={i.name} src={i.logo_url} /><div style={{ minWidth: 0 }}><div className="truncate" style={{ fontWeight: 500 }}>{i.name}</div><div className="caption">{i.contact_person || '—'}</div></div></div> },
     { key: 'type', label: 'Type', render: (i) => cap(i.institution_type) },
     { key: 'id', label: 'Institution ID', render: (i) => <span className="mono nowrap">{i.institution_id || i.id}</span> },
     { key: 'contact', label: 'Email / Phone', render: (i) => <div className="small"><div className="truncate" style={{ maxWidth: 200 }}>{i.email || '—'}</div><div className="caption">{i.phone || '—'}</div></div> },
     { key: 'loc', label: 'Location', render: (i) => <span className="nowrap">{[i.city, i.state].filter(Boolean).join(', ') || '—'}</span> },
-    { key: 'st', label: 'Students', align: 'right', render: (i) => counts.get(i.id)?.students ?? 0 },
-    { key: 'dr', label: 'Drivers', align: 'right', render: (i) => counts.get(i.id)?.drivers ?? 0 },
+    { key: 'st', label: 'Students', align: 'right', render: (i) => countCell(counts.get(i.id)?.students) },
+    { key: 'dr', label: 'Drivers', align: 'right', render: (i) => countCell(counts.get(i.id)?.drivers) },
     { key: 'bu', label: 'Buses', align: 'right', render: (i) => counts.get(i.id)?.buses ?? 0 },
     { key: 'reg', label: 'Registered', render: (i) => <span className="nowrap">{fmtDate(i.created_at)}</span> },
     { key: 'status', label: 'Status', render: (i) => <StatusBadge value={i.status} /> },
@@ -69,17 +85,20 @@ export default function Institutions() {
         <div className="actions" onClick={(e) => e.stopPropagation()}>
           <button className="btn btn-ghost btn-icon" title="View" onClick={() => nav(`/institutions/${i.id}`)}><Eye size={16} /></button>
           <button className="btn btn-ghost btn-icon" title="Edit" onClick={() => setEditing(i)}><Pencil size={16} /></button>
-          {i.status !== 'active' && <button className="btn btn-ghost btn-icon" title="Activate" disabled={actions.busy === 'inst:' + i.id} onClick={() => actions.setInstitutionStatus(i, 'active')}><CheckCircle2 size={16} /></button>}
-          {i.status === 'active' && <button className="btn btn-ghost btn-icon" title="Deactivate" disabled={actions.busy === 'inst:' + i.id} onClick={() => actions.setInstitutionStatus(i, 'inactive')}><Power size={16} /></button>}
-          {i.status !== 'suspended' && <button className="btn btn-ghost btn-icon" title="Suspend" disabled={actions.busy === 'inst:' + i.id} onClick={() => actions.setInstitutionStatus(i, 'suspended')}><Ban size={16} /></button>}
+          {i.status !== 'active' && <button className="btn btn-ghost btn-icon" title="Activate" disabled={actions.busy === 'inst:' + i.id} aria-busy={actions.busy === 'inst:' + i.id || undefined} onClick={() => actions.setInstitutionStatus(i, 'active')}><CheckCircle2 size={16} /></button>}
+          {i.status === 'active' && <button className="btn btn-ghost btn-icon" title="Deactivate" disabled={actions.busy === 'inst:' + i.id} aria-busy={actions.busy === 'inst:' + i.id || undefined} onClick={() => actions.setInstitutionStatus(i, 'inactive')}><Power size={16} /></button>}
+          {i.status !== 'suspended' && <button className="btn btn-ghost btn-icon" title="Suspend" disabled={actions.busy === 'inst:' + i.id} aria-busy={actions.busy === 'inst:' + i.id || undefined} onClick={() => actions.setInstitutionStatus(i, 'suspended')}><Ban size={16} /></button>}
         </div>
       ),
     },
-  ];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  ], [counts, actions.busy, nav]);
+
+  const openRow = useCallback((i: InstitutionDoc) => nav(`/institutions/${i.id}`), [nav]);
 
   const exportCsv = () => downloadCsv(`institutions-${new Date().toISOString().slice(0, 10)}`, rows.map((i) => ({
     institution_id: i.institution_id || i.id, name: i.name, institution_type: i.institution_type, contact_person: i.contact_person, email: i.email, phone: i.phone,
-    address: i.address, city: i.city, state: i.state, pin_code: i.pin_code, students: counts.get(i.id)?.students ?? 0, drivers: counts.get(i.id)?.drivers ?? 0,
+    address: i.address, city: i.city, state: i.state, pin_code: i.pin_code, students: counts.get(i.id)?.students ?? '', drivers: counts.get(i.id)?.drivers ?? '',
     buses: counts.get(i.id)?.buses ?? 0, registered: fmtDate(i.created_at), status: i.status,
   })));
 
@@ -101,14 +120,13 @@ export default function Institutions() {
         <DateFilter label="Registered from" value={from} onChange={setFrom} />
         <DateFilter label="Registered to" value={to} onChange={setTo} />
       </div>
-      {usersTruncated && <div className="caption" style={{ marginBottom: 8 }}>Student/driver counts are based on the first 5,000 user records loaded.</div>}
       <div className="card">
         <DataTable
           rows={rows}
           columns={cols}
           loading={institutionsLoading}
           error={institutionsError}
-          onRowClick={(i) => nav(`/institutions/${i.id}`)}
+          onRowClick={openRow}
           empty={institutions.length
             ? <Empty title="No matching institutions" text="Try a different search or filter." />
             : <Empty icon={<Building2 size={28} strokeWidth={1.5} />} title="No institutions yet" text="Add the first school or college to get started." action={<button className="btn btn-primary" onClick={() => setEditing('new')}><Plus size={16} /> Add institution</button>} />}

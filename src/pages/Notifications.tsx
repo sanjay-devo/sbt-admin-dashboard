@@ -1,14 +1,15 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { orderBy, limit } from 'firebase/firestore';
 import { Send, X, Search } from 'lucide-react';
 import { useData } from '../context/DataContext';
-import { useCollection } from '../lib/hooks';
+import { fetchCounts, peekCount, useCollection, useCountsVersion, useDebounced, type CountFilter } from '../lib/hooks';
+import { searchUsers, useUsers } from '../lib/users';
 import { api } from '../lib/api';
 import { useToast } from '../context/ToastContext';
 import { useConfirm } from '../context/ConfirmContext';
 import { cap, fmtDateTime, fmtNum } from '../lib/format';
-import type { NotificationDoc } from '../lib/types';
+import type { NotificationDoc, UserDoc } from '../lib/types';
 import { Alert, DataTable, Empty, Field, Modal, PageHead, StatusBadge, Tabs, type Column } from '../components/ui';
 
 const AUDIENCES = [
@@ -22,7 +23,7 @@ const GROUPS = [{ id: 'school', label: 'School / college admins' }, { id: 'drive
 
 export default function Notifications() {
   const [params] = useSearchParams();
-  const { institutions, users, instMap, userMap } = useData();
+  const { institutions, instMap } = useData();
   const toast = useToast();
   const confirm = useConfirm();
   const hist = useCollection<NotificationDoc>('notifications', [orderBy('created_at', 'desc'), limit(300)], 'hist');
@@ -40,24 +41,40 @@ export default function Notifications() {
   const [view, setView] = useState<NotificationDoc | null>(null);
   const [statusF, setStatusF] = useState('');
 
-  // Estimated recipients (server resolves the authoritative list).
+  // Estimated recipients via aggregation counts (server resolves the authoritative list).
+  // Was: filter a client-side copy of up to 5,000 user documents.
+  const countSpecs = useMemo(() => {
+    if (audience === 'selected_users') return null;
+    if (audience === 'user_group' && !roles.length) return [];
+    const R = roles.length ? roles : ['school', 'driver', 'student', 'user'];
+    const base: CountFilter[] = [['status', '==', 'active'], ['role', 'in', R]];
+    const scoped = audience === 'selected_institutions' || (audience === 'user_group' && instIds.length);
+    return scoped ? instIds.map((i) => ({ path: 'users', filters: [...base, ['institution_id', '==', i]] as CountFilter[] })) : [{ path: 'users', filters: base }];
+  }, [audience, roles, instIds]);
+  const specKey = useDebounced(JSON.stringify(countSpecs), 400);
+  useEffect(() => { const specs = JSON.parse(specKey) as typeof countSpecs; if (specs?.length) void fetchCounts(specs); }, [specKey]);
+  const countsVersion = useCountsVersion();
   const estimate = useMemo(() => {
-    const active = users.filter((u) => u.role !== 'admin' && (u.status || 'active') === 'active');
     if (audience === 'selected_users') return userIds.length;
-    return active.filter((u) => {
-      if (audience === 'selected_institutions' && !instIds.includes(u.institution_id || '')) return false;
-      if (audience === 'user_group' && instIds.length && !instIds.includes(u.institution_id || '')) return false;
-      if (roles.length && !roles.includes(u.role || '')) return false;
-      if (audience === 'user_group' && !roles.length) return false;
-      return true;
-    }).length;
-  }, [users, audience, instIds, roles, userIds]);
+    const specs = JSON.parse(specKey) as typeof countSpecs;
+    if (!specs) return userIds.length;
+    let n = 0;
+    for (const sp of specs) { const c = peekCount(sp.path, sp.filters); if (c === null) return null; n += c; }
+    return n;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [audience, userIds.length, specKey, countsVersion]);
 
-  const userResults = useMemo(() => {
-    const s = uq.trim().toLowerCase();
-    if (!s) return [];
-    return users.filter((u) => u.role !== 'admin' && !userIds.includes(u.id) && [u.name, u.email, u.phone].some((x) => (x || '').toLowerCase().includes(s))).slice(0, 8);
-  }, [uq, users, userIds]);
+  // Server-side user search for "Selected users".
+  const duq = useDebounced(uq, 300);
+  const [searchRes, setSearchRes] = useState<UserDoc[]>([]);
+  useEffect(() => {
+    if (!duq.trim()) { setSearchRes([]); return; }
+    let alive = true;
+    searchUsers(duq).then((r) => alive && setSearchRes(r)).catch(() => alive && setSearchRes([]));
+    return () => { alive = false; };
+  }, [duq]);
+  const userResults = useMemo(() => (uq.trim() ? searchRes.filter((u) => u.role !== 'admin' && !userIds.includes(u.id)).slice(0, 8) : []), [uq, searchRes, userIds]);
+  const userMap = useUsers(useMemo(() => [...userIds, ...(view?.user_ids || []), view?.sent_by], [userIds, view]));
 
   const toggle = (arr: string[], set: (v: string[]) => void, v: string) => set(arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
 
@@ -72,7 +89,7 @@ export default function Notifications() {
     if (audience === 'user_group' && !roles.length) er.roles = 'Select at least one user group.';
     setErrors(er);
     if (Object.keys(er).length) return;
-    const ok = await confirm({ title: 'Send notification?', message: <>Send "<b>{title.trim()}</b>" to approximately <b>{estimate}</b> user{estimate === 1 ? '' : 's'}? Push notifications cannot be recalled.</>, confirmText: 'Send now', danger: type === 'emergency' });
+    const ok = await confirm({ title: 'Send notification?', message: <>Send "<b>{title.trim()}</b>" to approximately <b>{estimate ?? '…'}</b> user{estimate === 1 ? '' : 's'}? Push notifications cannot be recalled.</>, confirmText: 'Send now', danger: type === 'emergency' });
     if (!ok) return;
     setBusy(true);
     try {
@@ -163,8 +180,8 @@ export default function Notifications() {
 
             {type === 'emergency' && <Alert kind="warning">Emergency notifications are sent with high priority.</Alert>}
             <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
-              <span className="small muted">Estimated recipients: <b style={{ color: 'var(--text)' }}>{estimate}</b> active user{estimate === 1 ? '' : 's'} (only devices with an FCM token receive a push)</span>
-              <button className="btn btn-primary" onClick={send} disabled={busy}><Send size={16} /> {busy ? 'Sending…' : 'Send notification'}</button>
+              <span className="small muted">Estimated recipients: <b style={{ color: 'var(--text)' }}>{estimate ?? '…'}</b> active user{estimate === 1 ? '' : 's'} (only devices with an FCM token receive a push)</span>
+              <button className="btn btn-primary" onClick={send} disabled={busy} aria-busy={busy || undefined}><Send size={16} /> {busy ? 'Sending…' : 'Send notification'}</button>
             </div>
           </div>
         </div>

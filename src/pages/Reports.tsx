@@ -1,25 +1,26 @@
-import { useMemo, useState } from 'react';
-import { orderBy, limit } from 'firebase/firestore';
+import { useEffect, useMemo, useState } from 'react';
+import { orderBy, limit, Timestamp } from 'firebase/firestore';
 import { Download, Info } from 'lucide-react';
 import { useData } from '../context/DataContext';
-import { useCollection, useCount } from '../lib/hooks';
-import { cap, inRange, normTripStatus, toDate, fmtDateTime } from '../lib/format';
+import { fetchCounts, peekCount, useCollection, useCount, useCountsVersion, type CountFilter } from '../lib/hooks';
+import { cap, inRange, normTripStatus, fmtDateTime } from '../lib/format';
 import { downloadCsv } from '../lib/csv';
 import type { SosDoc, TripDoc } from '../lib/types';
 import { Alert, BarList, ColumnChart, Loading, PageHead, Stat, ErrorState, DateFilter } from '../components/ui';
 import { useInstitutionCounts } from './Institutions';
 
 const TRIP_LIMIT = 5000;
+const ROLE_KEYS = ['admin', 'school', 'driver', 'student'] as const;
 
 export default function Reports() {
-  const { institutions, users, usersTruncated, busMap, instMap } = useData();
+  const { institutions, busMap, instMap } = useData();
   const counts = useInstitutionCounts();
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [inst, setInst] = useState('');
   const trips = useCollection<TripDoc>('trips', [orderBy('start_time', 'desc'), limit(TRIP_LIMIT)], 'rep');
   const sos = useCollection<SosDoc>('sos_alerts', [orderBy('created_at', 'desc'), limit(TRIP_LIMIT)], 'rep');
-  const tripTotal = useCount('trips', [], 'rep');
+  const tripTotal = useCount('trips', []);
   const stamp = new Date().toISOString().slice(0, 10);
   const range = from || to ? `${from || '…'}_to_${to || '…'}` : 'all-time';
 
@@ -37,14 +38,49 @@ export default function Reports() {
   const sosF = sos.data.filter((s) => inRange(s.created_at, from, to) && (!inst || s.institution_id === inst));
   const sosBy = (k: string) => sosF.filter((s) => (s.status || 'active') === k).length;
 
-  const usersF = users.filter((u) => inRange(u.created_at, from, to) && (!inst || u.institution_id === inst));
-  const byRole = ['admin', 'school', 'driver', 'student'].map((r) => ({ label: cap(r), value: usersF.filter((u) => u.role === r).length }));
-  const byMonth = useMemo(() => {
-    const m = new Map<string, number>();
-    usersF.forEach((u) => { const d = toDate(u.created_at); if (!d) return; const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; m.set(k, (m.get(k) || 0) + 1); });
-    return [...m.entries()].sort().slice(-12).map(([k, v]) => ({ label: new Date(k + '-01').toLocaleDateString('en-IN', { month: 'short', year: '2-digit' }), value: v, key: k }));
-  }, [usersF]);
-  const noDate = usersF.length - byMonth.reduce((a, b) => a + b.value, 0);
+  // Registration statistics from aggregation queries (role x 4, month x 12, totals) instead of
+  // downloading up to 5,000 user documents. Date bounds apply to Firestore Timestamp `created_at`.
+  const regBase: CountFilter[] = useMemo(() => [
+    ...(inst ? [['institution_id', '==', inst] as CountFilter] : []),
+    ...(from ? [['created_at', '>=', Timestamp.fromDate(new Date(from + 'T00:00:00'))] as CountFilter] : []),
+    ...(to ? [['created_at', '<=', Timestamp.fromDate(new Date(to + 'T23:59:59.999'))] as CountFilter] : []),
+  ], [inst, from, to]);
+  const months = useMemo(() => {
+    const end = to ? new Date(to + 'T00:00:00') : new Date();
+    const start = from ? new Date(from + 'T00:00:00') : null;
+    const out: { key: string; label: string; a: Date; b: Date }[] = [];
+    for (let k = 11; k >= 0; k--) {
+      const a = new Date(end.getFullYear(), end.getMonth() - k, 1);
+      const b = new Date(end.getFullYear(), end.getMonth() - k + 1, 1);
+      if (start && b <= start) continue;
+      out.push({ key: `${a.getFullYear()}-${String(a.getMonth() + 1).padStart(2, '0')}`, label: a.toLocaleDateString('en-IN', { month: 'short', year: '2-digit' }), a, b });
+    }
+    return out;
+  }, [from, to]);
+  const instOnly: CountFilter[] = useMemo(() => (inst ? [['institution_id', '==', inst]] : []), [inst]);
+  const regSpecs = useMemo(() => {
+    const clip = (m: { a: Date; b: Date }): CountFilter[] => {
+      const lo = from ? new Date(Math.max(m.a.getTime(), new Date(from + 'T00:00:00').getTime())) : m.a;
+      const hiEnd = to ? new Date(Math.min(m.b.getTime() - 1, new Date(to + 'T23:59:59.999').getTime())) : new Date(m.b.getTime() - 1);
+      return [...instOnly, ['created_at', '>=', Timestamp.fromDate(lo)], ['created_at', '<=', Timestamp.fromDate(hiEnd)]];
+    };
+    return {
+      total: { path: 'users', filters: regBase },
+      roles: ROLE_KEYS.map((r) => ({ path: 'users', filters: [...regBase, ['role', '==', r]] as CountFilter[] })),
+      months: months.map((m) => ({ path: 'users', filters: clip(m) })),
+      dated: from || to ? null : { path: 'users', filters: [...instOnly, ['created_at', '>=', Timestamp.fromMillis(0)]] as CountFilter[] },
+    };
+  }, [regBase, months, instOnly, from, to]);
+  useEffect(() => {
+    void fetchCounts([regSpecs.total, ...regSpecs.roles, ...regSpecs.months, ...(regSpecs.dated ? [regSpecs.dated] : [])]);
+  }, [regSpecs]);
+  useCountsVersion();
+  const regTotal = peekCount('users', regSpecs.total.filters);
+  const byRole = ROLE_KEYS.map((r, i) => ({ label: cap(r), value: peekCount('users', regSpecs.roles[i]!.filters) ?? 0 }));
+  const byMonth = months.map((m, i) => ({ label: m.label, key: m.key, value: peekCount('users', regSpecs.months[i]!.filters) ?? 0 }));
+  const datedCount = regSpecs.dated ? peekCount('users', regSpecs.dated.filters) : null;
+  const noDate = regTotal !== null && datedCount !== null ? Math.max(0, regTotal - datedCount) : 0;
+  const regLoading = regTotal === null;
 
   const active = institutions.filter((i) => i.status === 'active').length;
   const inactive = institutions.filter((i) => i.status === 'inactive').length;
@@ -66,9 +102,9 @@ export default function Reports() {
         <DateFilter label="To" value={to} onChange={setTo} />
         {(from || to) && <button className="btn btn-ghost btn-sm" onClick={() => { setFrom(''); setTo(''); }}>Clear dates</button>}
       </div>
-      {(usersTruncated || tripsTruncated) && (
+      {tripsTruncated && (
         <div className="section"><Alert kind="warning" icon={<Info size={18} />}>
-          Some reports are based on partial data: {usersTruncated && 'the first 5,000 users'}{usersTruncated && tripsTruncated && ' and '}{tripsTruncated && `the latest ${TRIP_LIMIT.toLocaleString()} trips (of ${tripTotal.count ?? '?'} total)`}. Counts may be lower than actual totals.
+          Some reports are based on partial data: {`the latest ${TRIP_LIMIT.toLocaleString()} trips (of ${tripTotal.count ?? '?'} total)`}. Counts may be lower than actual totals.
         </Alert></div>
       )}
       <div className="caption section">Date filters apply to trips (start time), SOS alerts and user registrations. Institution counts show current totals.</div>
@@ -123,10 +159,10 @@ export default function Reports() {
       {/* Registrations */}
       <div className="card section">
         <div className="card-head"><span className="h3">User registration statistics</span>
-          <button className="btn btn-secondary btn-sm" disabled={!usersF.length} onClick={() => downloadCsv(`registrations-${range}-${stamp}`, [...byMonth.map((m) => ({ period: m.key, registrations: m.value })), ...byRole.map((r) => ({ period: `role:${r.label}`, registrations: r.value }))])}><Download size={14} /> CSV</button></div>
+          <button className="btn btn-secondary btn-sm" disabled={!regTotal} onClick={() => downloadCsv(`registrations-${range}-${stamp}`, [...byMonth.map((m) => ({ period: m.key, registrations: m.value })), ...byRole.map((r) => ({ period: `role:${r.label}`, registrations: r.value }))])}><Download size={14} /> CSV</button></div>
         <div className="card-body grid grid-2">
-          <div><div className="label" style={{ marginBottom: 6 }}>By month (last 12)</div><ColumnChart items={byMonth} />{noDate > 0 && <div className="caption" style={{ marginTop: 8 }}>{noDate} user{noDate === 1 ? '' : 's'} without a registration date excluded.</div>}</div>
-          <div><div className="label" style={{ marginBottom: 10 }}>By role · {usersF.length} total</div><BarList items={byRole} /></div>
+          <div><div className="label" style={{ marginBottom: 6 }}>By month (last 12)</div>{regLoading ? <Loading /> : <ColumnChart items={byMonth} />}{noDate > 0 && <div className="caption" style={{ marginTop: 8 }}>{noDate} user{noDate === 1 ? '' : 's'} without a registration timestamp excluded.</div>}</div>
+          <div><div className="label" style={{ marginBottom: 10 }}>By role · {regLoading ? '…' : regTotal} total</div>{regLoading ? <Loading /> : <BarList items={byRole} />}</div>
         </div>
       </div>
     </>

@@ -3,8 +3,9 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { orderBy, limit } from 'firebase/firestore';
 import { Download, MapPinned } from 'lucide-react';
 import { useData, busLabel, routeLabel } from '../context/DataContext';
-import { useCollection, useDebounced, useRtdbList } from '../lib/hooks';
-import { mapActiveTrip } from '../lib/rtdb';
+import { useCollection, useDebounced } from '../lib/hooks';
+import { useActiveTrips } from '../lib/live';
+import { useUsers } from '../lib/users';
 import { fmtDateTime, fmtKm, inRange, normTripStatus, toMillis } from '../lib/format';
 import { downloadCsv } from '../lib/csv';
 import type { TripDoc } from '../lib/types';
@@ -15,10 +16,10 @@ type Tab = 'all' | 'active' | 'completed' | 'cancelled';
 export default function Trips() {
   const nav = useNavigate();
   const [params] = useSearchParams();
-  const { instMap, userMap, busMap, routeMap, institutions } = useData();
+  const { instMap, busMap, routeMap, institutions } = useData();
   const [max, setMax] = useState(500);
   const trips = useCollection<TripDoc>('trips', [orderBy('start_time', 'desc'), limit(max)], 'all' + max);
-  const live = useRtdbList('active_trips', mapActiveTrip);
+  const live = useActiveTrips();
   const [tab, setTab] = useState<Tab>((params.get('status') as Tab) || 'all');
   const [q, setQ] = useState('');
   const dq = useDebounced(q);
@@ -29,13 +30,15 @@ export default function Trips() {
   // Merge live RTDB active trips (may not be mirrored to Firestore yet).
   const merged: TripDoc[] = useMemo(() => {
     const byId = new Map(trips.data.map((t) => [t.id, t]));
-    live.data.forEach((l) => {
+    live.list.forEach((l) => {
       const ex = byId.get(l.trip_id);
       if (ex) byId.set(l.trip_id, { ...ex, status: 'active' });
       else byId.set(l.trip_id, { id: l.trip_id, trip_id: l.trip_id, bus_id: l.bus_id, driver_id: l.driver_id, institution_id: l.institution_id, route_id: l.route_id, start_time: l.started_at, status: 'active' });
     });
     return [...byId.values()].sort((a, b) => toMillis(b.start_time) - toMillis(a.start_time));
-  }, [trips.data, live.data]);
+  }, [trips.data, live.list]);
+  // Only the drivers of the listed trips are read.
+  const userMap = useUsers(useMemo(() => merged.map((t) => t.driver_id), [merged]));
 
   const instOf = (t: TripDoc) => t.institution_id || busMap.get(t.bus_id || '')?.institution_id || '';
   const rows = merged.filter((t) => {

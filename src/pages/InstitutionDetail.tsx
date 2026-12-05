@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { where, orderBy, limit } from 'firebase/firestore';
 import { ArrowLeft, Pencil, CheckCircle2, Power, Ban, UserPlus } from 'lucide-react';
 import { useData, busLabel, routeLabel } from '../context/DataContext';
-import { useCollection, useRtdbList } from '../lib/hooks';
-import { mapActiveTrip } from '../lib/rtdb';
+import { useCollection, useCount, useDebounced, usePagedCollection } from '../lib/hooks';
+import { useActiveTrips } from '../lib/live';
+import { primeUsers, searchUsers, useUsers } from '../lib/users';
 import { useAdminActions } from '../lib/useActions';
 import { cap, fmtDate, fmtDateTime, fmtKm, normTripStatus, timeAgo } from '../lib/format';
 import type { ActivityDoc, NotificationDoc, TripDoc, UserDoc } from '../lib/types';
@@ -18,7 +19,7 @@ type Tab = 'overview' | 'admins' | 'users' | 'buses' | 'routes' | 'trips' | 'act
 export default function InstitutionDetail() {
   const { id = '' } = useParams();
   const nav = useNavigate();
-  const { instMap, institutionsLoading, users, buses, routes, userMap, busMap, routeMap } = useData();
+  const { instMap, institutionsLoading, buses, routes, busMap, routeMap } = useData();
   const inst = instMap.get(id);
   const actions = useAdminActions();
   const [tab, setTab] = useState<Tab>('overview');
@@ -31,18 +32,42 @@ export default function InstitutionDetail() {
   const trips = useCollection<TripDoc>('trips', [where('institution_id', '==', id), orderBy('start_time', 'desc'), limit(300)], 'i' + id, !!id);
   const activity = useCollection<ActivityDoc>('activity_logs', [where('institution_id', '==', id), orderBy('created_at', 'desc'), limit(100)], 'i' + id, !!id);
   const notifs = useCollection<NotificationDoc>('notifications', [where('institution_ids', 'array-contains', id), orderBy('created_at', 'desc'), limit(50)], 'i' + id, !!id);
-  const live = useRtdbList('active_trips', mapActiveTrip);
+  const live = useActiveTrips();
 
-  const iUsers = useMemo(() => users.filter((u) => u.institution_id === id), [users, id]);
-  const admins = iUsers.filter((u) => u.role === 'school');
-  const students = iUsers.filter((u) => u.role === 'student');
-  const drivers = iUsers.filter((u) => u.role === 'driver');
-  const iBuses = buses.filter((b) => b.institution_id === id);
-  const iRoutes = routes.filter((r) => r.institution_id === id);
-  const activeLive = live.data.filter((t) => t.institution_id === id || busMap.get(t.bus_id || '')?.institution_id === id);
-  const usersF = iUsers.filter((u) => (!urole || u.role === urole) && (!uq || [u.name, u.email, u.phone].some((x) => (x || '').toLowerCase().includes(uq.toLowerCase()))));
+  // Scoped user queries for this institution only (was: filter the global 5,000-user download).
+  const adminsQ = useCollection<UserDoc>('users', [where('institution_id', '==', id), where('role', '==', 'school')], 'adm' + id, !!id);
+  const admins = adminsQ.data;
+  const cStudents = useCount('users', [['institution_id', '==', id], ['role', '==', 'student']], !!id);
+  const cDrivers = useCount('users', [['institution_id', '==', id], ['role', '==', 'driver']], !!id);
+  const cUsers = useCount('users', [['institution_id', '==', id]], !!id);
+  const usersPaged = usePagedCollection<UserDoc>(
+    'users', [where('institution_id', '==', id), ...(urole ? [where('role', '==', urole)] : []), orderBy('created_at', 'desc')], `iu|${id}|${urole}`, 60, !!id && tab === 'users', primeUsers,
+  );
+  const duq = useDebounced(uq, 300);
+  const [found, setFound] = useState<UserDoc[] | null>(null);
+  useEffect(() => {
+    if (!duq.trim()) { setFound(null); return; }
+    let alive = true;
+    searchUsers(duq).then((r) => alive && setFound(r)).catch(() => alive && setFound([]));
+    return () => { alive = false; };
+  }, [duq]);
 
-  if (institutionsLoading) return <Loading />;
+  const iBuses = useMemo(() => buses.filter((b) => b.institution_id === id), [buses, id]);
+  const iRoutes = useMemo(() => routes.filter((r) => r.institution_id === id), [routes, id]);
+  const activeLive = useMemo(() => live.list.filter((t) => t.institution_id === id || busMap.get(t.bus_id || '')?.institution_id === id), [live.list, id, busMap]);
+  const usersF = useMemo(() => {
+    const s = duq.trim().toLowerCase();
+    if (!s) return usersPaged.data;
+    const out = new Map<string, UserDoc>();
+    (found || []).filter((u) => u.institution_id === id && (!urole || u.role === urole)).forEach((u) => out.set(u.id, u));
+    usersPaged.data.filter((u) => [u.name, u.email, u.phone].some((x) => (x || '').toLowerCase().includes(s))).forEach((u) => out.set(u.id, u));
+    return [...out.values()];
+  }, [duq, found, usersPaged.data, id, urole]);
+
+  const inst0 = instMap.get(id);
+  const userMap = useUsers(useMemo(() => [inst0?.admin_uid, ...trips.data.map((t) => t.driver_id), ...iBuses.map((b) => b.driver_id)], [inst0?.admin_uid, trips.data, iBuses]));
+
+  if (institutionsLoading && !inst) return <Loading />;
   if (!inst) return <Empty title="Institution not found" text="It may have been removed or the link is incorrect." action={<Link className="btn btn-primary" to="/institutions">Back to institutions</Link>} />;
 
   const primaryAdmin = userMap.get(inst.admin_uid || '') || admins[0];
@@ -91,7 +116,7 @@ export default function InstitutionDetail() {
         tabs={[
           { id: 'overview', label: 'Overview' },
           { id: 'admins', label: 'Administrators', count: admins.length },
-          { id: 'users', label: 'Users', count: iUsers.length },
+          { id: 'users', label: 'Users', count: cUsers.count ?? undefined },
           { id: 'buses', label: 'Buses', count: iBuses.length },
           { id: 'routes', label: 'Routes', count: iRoutes.length },
           { id: 'trips', label: 'Trips', count: trips.data.length },
@@ -102,14 +127,14 @@ export default function InstitutionDetail() {
       {tab === 'overview' && (
         <>
           <div className="grid grid-4 section">
-            <Stat label="Students" value={students.length} />
-            <Stat label="Drivers" value={drivers.length} />
+            <Stat label="Students" value={cStudents.error ? '—' : cStudents.count} />
+            <Stat label="Drivers" value={cDrivers.error ? '—' : cDrivers.count} />
             <Stat label="Buses" value={iBuses.length} />
             <Stat label="Routes" value={iRoutes.length} />
             <Stat label="Active trips" value={live.loading ? null : activeLive.length} sub="Live" />
             <Stat label="Total trips" value={trips.loading ? null : trips.data.length} sub={trips.data.length >= 300 ? 'Showing latest 300' : undefined} />
             <Stat label="Completed trips" value={trips.loading ? null : trips.data.filter((t) => normTripStatus(t.status) === 'completed').length} />
-            <Stat label="Administrators" value={admins.length} />
+            <Stat label="Administrators" value={adminsQ.loading ? null : admins.length} />
           </div>
           <div className="grid grid-2 section">
             <div className="card">
@@ -161,7 +186,7 @@ export default function InstitutionDetail() {
       {tab === 'admins' && (
         <div className="card">
           <div className="card-head"><span className="h3">Administrators</span><button className="btn btn-primary btn-sm" onClick={() => setInvite(true)}><UserPlus size={14} /> Invite administrator</button></div>
-          <DataTable rows={admins} columns={userCols} onRowClick={setOpenUser} empty={<Empty title="No administrators" />} />
+          <DataTable rows={admins} columns={userCols} loading={adminsQ.loading} error={adminsQ.error} onRowClick={setOpenUser} empty={<Empty title="No administrators" />} />
         </div>
       )}
 
@@ -171,7 +196,7 @@ export default function InstitutionDetail() {
             <SearchInput value={uq} onChange={setUq} placeholder="Search name, email, phone" />
             <select className="select" value={urole} onChange={(e) => setUrole(e.target.value)} aria-label="Role"><option value="">All roles</option><option value="school">School admin</option><option value="driver">Driver</option><option value="student">Student</option></select>
           </div>
-          <div className="card"><DataTable rows={usersF} columns={userCols} onRowClick={setOpenUser} empty={<Empty title="No users" />} /></div>
+          <div className="card"><DataTable rows={usersF} columns={userCols} loading={usersPaged.loading} error={usersPaged.error} onRowClick={setOpenUser} hasMore={!duq.trim() && usersPaged.hasMore} loadingMore={usersPaged.loadingMore} onLoadMore={usersPaged.loadMore} empty={<Empty title="No users" />} /></div>
         </>
       )}
 

@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
 import { api } from './api';
+import { invalidateCounts } from './hooks';
 import { useConfirm } from '../context/ConfirmContext';
 import { useToast } from '../context/ToastContext';
 import type { AccountStatus, ApprovalStatus, InstitutionDoc, InstitutionStatus, Role, UserDoc } from './types';
@@ -12,7 +13,8 @@ export function useAdminActions() {
 
   const run = useCallback(async (key: string, fn: () => Promise<unknown>, ok: string) => {
     setBusy(key);
-    try { await fn(); toast('success', ok); return true; }
+    // Busy is set before the request so the clicked button shows pending state immediately.
+    try { await fn(); toast('success', ok); invalidateCounts(); return true; }
     catch (e) { toast('error', e instanceof Error ? e.message : 'Action failed'); return false; }
     finally { setBusy(null); }
   }, [toast]);

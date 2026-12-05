@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
-import { useData } from '../context/DataContext';
+import { useOpenSos } from '../lib/live';
 import { useConfirm } from '../context/ConfirmContext';
 import { Avatar } from './ui';
 import { useToast } from '../context/ToastContext';
@@ -40,7 +40,7 @@ const NAV = [
 export default function Layout() {
   const { profile, user, logout } = useAuth();
   const { theme, toggle } = useTheme();
-  const { liveSos } = useData();
+  const { list: liveSos, loading: sosLoading } = useOpenSos();
   const confirm = useConfirm();
   const navigate = useNavigate();
   const loc = useLocation();
@@ -63,6 +63,8 @@ export default function Layout() {
   const toast = useToast();
   const seenSos = useRef<Set<string> | null>(null);
   useEffect(() => {
+    // Wait for the initial load so alerts that already existed are not announced as new on every login.
+    if (sosLoading) return;
     const active = liveSos.filter((s) => s.status === 'active');
     if (seenSos.current === null) { seenSos.current = new Set(active.map((s) => s.id)); return; }
     const fresh = active.filter((s) => !seenSos.current!.has(s.id));
@@ -71,7 +73,7 @@ export default function Layout() {
       toast('error', `New SOS alert${fresh.length > 1 ? `s (${fresh.length})` : ''} — open SOS Alerts`);
       if (localStorage.getItem('sbt-sos-sound') !== 'off') beep();
     }
-  }, [liveSos, toast]);
+  }, [liveSos, sosLoading, toast]);
 
   const doLogout = async () => {
     if (await confirm({ title: 'Log out?', message: 'You will need to sign in again to access the admin dashboard.', confirmText: 'Log out' })) {

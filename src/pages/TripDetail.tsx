@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ref, onValue, off } from 'firebase/database';
+import { ref, onValue } from 'firebase/database';
 import { ArrowLeft } from 'lucide-react';
 import { rtdb } from '../lib/firebase';
 import { useData, busLabel, routeLabel } from '../context/DataContext';
 import { useDocument, useTick } from '../lib/hooks';
-import { mapActiveTrip, mapBusLocation, type ActiveTripRt } from '../lib/rtdb';
+import { mapActiveTrip, type ActiveTripRt } from '../lib/rtdb';
+import { useBusLocation } from '../lib/live';
+import { useUser } from '../lib/users';
 import { fmtDateTime, fmtKm, fmtSpeed, normTripStatus, timeAgo, toMillis } from '../lib/format';
-import type { BusLocation, TripDoc } from '../lib/types';
+import type { TripDoc } from '../lib/types';
 import { Empty, Loading, PageHead, Stat, StatusBadge } from '../components/ui';
 import BusMap, { type MapPoint } from '../components/BusMap';
 
@@ -21,27 +23,23 @@ export default function TripDetail() {
   useTick(10000);
   const { id = '' } = useParams();
   const nav = useNavigate();
-  const { instMap, userMap, busMap, routeMap } = useData();
+  const { instMap, busMap, routeMap } = useData();
   const trip = useDocument<TripDoc>(`trips/${id}`);
   const [liveTrip, setLiveTrip] = useState<(ActiveTripRt & { path?: unknown }) | null>(null);
   const [liveLoaded, setLiveLoaded] = useState(false);
-  const [loc, setLoc] = useState<BusLocation | null>(null);
 
   useEffect(() => {
     const r = ref(rtdb, `active_trips/${id}`);
-    const h = onValue(r, (s) => { const v = s.val(); setLiveTrip(v ? { ...mapActiveTrip(id, v)!, path: v.path ?? v.locations } : null); setLiveLoaded(true); }, () => setLiveLoaded(true));
-    return () => off(r, 'value', h);
+    // onValue returns its own unsubscribe; the old off(r, 'value', h) never matched and leaked the listener.
+    return onValue(r, (s) => { const v = s.val(); setLiveTrip(v ? { ...mapActiveTrip(id, v)!, path: v.path ?? v.locations } : null); setLiveLoaded(true); }, () => setLiveLoaded(true));
   }, [id]);
 
   const t: TripDoc | null = trip.data || (liveTrip ? { id, trip_id: id, bus_id: liveTrip.bus_id, driver_id: liveTrip.driver_id, institution_id: liveTrip.institution_id, route_id: liveTrip.route_id, start_time: liveTrip.started_at, status: 'active' } : null);
   const busId = t?.bus_id;
 
-  useEffect(() => {
-    if (!busId) return;
-    const r = ref(rtdb, `bus_locations/${busId}`);
-    const h = onValue(r, (s) => setLoc(s.exists() ? mapBusLocation(busId, s.val()) : null), () => undefined);
-    return () => off(r, 'value', h);
-  }, [busId]);
+  // Shared live store: re-renders only when this bus's position changes.
+  const loc = useBusLocation(busId) ?? null;
+  const driver = useUser(t?.driver_id);
 
   if (trip.loading || !liveLoaded) return <Loading />;
   if (!t) return <Empty title="Trip not found" action={<Link className="btn btn-primary" to="/trips">Back to trips</Link>} />;
@@ -49,7 +47,6 @@ export default function TripDetail() {
   const status = liveTrip ? 'active' : normTripStatus(t.status);
   const path = toPath(t.path ?? liveTrip?.path);
   const instId = t.institution_id || busMap.get(t.bus_id || '')?.institution_id || '';
-  const driver = userMap.get(t.driver_id || '');
   const duration = toMillis(t.start_time) ? Math.round(((toMillis(t.end_time) || Date.now()) - toMillis(t.start_time)) / 60000) : null;
   const points: MapPoint[] = status === 'active' && loc ? [{ id: loc.bus_id, lat: loc.latitude, lng: loc.longitude, title: `${busLabel(busMap.get(loc.bus_id), loc.bus_id)} · ${fmtSpeed(loc.speed)}`, kind: 'bus' }] : [];
 
