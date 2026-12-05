@@ -14,7 +14,8 @@ export default defineConfig({
       output: {
         codeSplitting: {
           groups: [
-            { name: 'firebase', test: /node_modules[\\/](@firebase|firebase)[\\/]/ },
+            // Storage (logo upload only) is excluded so it stays a lazily-loaded chunk.
+            { name: 'firebase', test: /node_modules[\\/](@firebase[\\/](?!storage)|firebase[\\/](?!storage))/ },
             { name: 'react', test: /node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]/ },
           ],
         },

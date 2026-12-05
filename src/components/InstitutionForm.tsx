@@ -1,7 +1,6 @@
 import { useState, type FormEvent } from 'react';
-import { ref as sref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { Upload, Trash2 } from 'lucide-react';
-import { storage } from '../lib/firebase';
+import { getStorageLazy } from '../lib/firebase';
 import { api, friendlyError, type InstitutionInput } from '../lib/api';
 import type { InstitutionDoc } from '../lib/types';
 import { useToast } from '../context/ToastContext';
@@ -101,6 +100,7 @@ export default function InstitutionForm({ initial, prefill, onClose, onSaved }: 
       if (logoFile) {
         try {
           const ext = logoFile.name.split('.').pop()?.toLowerCase() || 'png';
+          const [storage, { ref: sref, uploadBytes, getDownloadURL }] = await Promise.all([getStorageLazy(), import('firebase/storage')]);
           const r = sref(storage, `institution_logos/${crypto.randomUUID()}.${ext}`);
           await uploadBytes(r, logoFile, { contentType: logoFile.type });
           logo_url = await getDownloadURL(r);
