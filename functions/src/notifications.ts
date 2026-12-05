@@ -31,17 +31,14 @@ export const sendNotification = onCall({ timeoutSeconds: 300, memory: '512MiB' }
 
   // Resolve recipients server-side (authoritative).
   let docs: FirebaseFirestore.QueryDocumentSnapshot[] = [];
+  // Chunks are independent: fetch them in parallel instead of one round-trip after another.
+  const chunk = <T,>(arr: T[], n: number) => Array.from({ length: Math.ceil(arr.length / n) }, (_, i) => arr.slice(i * n, i * n + n));
   if (audience === 'selected_users') {
-    for (let i = 0; i < userIds.length; i += 100) {
-      const refs = userIds.slice(i, i + 100).map((id) => db.doc(`users/${id}`));
-      const snaps = await db.getAll(...refs);
-      docs.push(...(snaps.filter((s) => s.exists) as FirebaseFirestore.QueryDocumentSnapshot[]));
-    }
+    const parts = await Promise.all(chunk(userIds, 100).map((ids) => db.getAll(...ids.map((id) => db.doc(`users/${id}`)))));
+    for (const snaps of parts) docs.push(...(snaps.filter((s) => s.exists) as FirebaseFirestore.QueryDocumentSnapshot[]));
   } else if (institutionIds.length) {
-    for (let i = 0; i < institutionIds.length; i += 30) {
-      const s = await db.collection('users').where('institution_id', 'in', institutionIds.slice(i, i + 30)).get();
-      docs.push(...s.docs);
-    }
+    const parts = await Promise.all(chunk(institutionIds, 30).map((ids) => db.collection('users').where('institution_id', 'in', ids).get()));
+    for (const s of parts) docs.push(...s.docs);
   } else {
     const s = roles.length ? await db.collection('users').where('role', 'in', roles).get() : await db.collection('users').where('role', 'in', GROUP_ROLES).get();
     docs = s.docs;
@@ -81,7 +78,9 @@ export const sendNotification = onCall({ timeoutSeconds: 300, memory: '512MiB' }
     error = e instanceof Error ? e.message : String(e);
     result = { tokenCount: users.reduce((n, u) => n + u.tokens.length, 0), success: 0, failure: users.reduce((n, u) => n + u.tokens.length, 0), errors: [] };
   }
-  await ref.update({ status, token_count: result.tokenCount, success_count: result.success, failure_count: result.failure, error, sent_at: now() });
-  await logActivity(caller, 'notification_sent', { institution_id: institutionIds.length === 1 ? institutionIds[0] : null, target_type: 'notification', target_id: ref.id, details: { audience, status, recipients: recipients.length } });
+  await Promise.all([
+    ref.update({ status, token_count: result.tokenCount, success_count: result.success, failure_count: result.failure, error, sent_at: now() }),
+    logActivity(caller, 'notification_sent', { institution_id: institutionIds.length === 1 ? institutionIds[0] : null, target_type: 'notification', target_id: ref.id, details: { audience, status, recipients: recipients.length } }),
+  ]);
   return { notification_id: ref.id, status, recipient_count: recipients.length, success_count: result.success, failure_count: result.failure };
 });

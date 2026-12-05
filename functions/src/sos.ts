@@ -24,30 +24,30 @@ export const onSosCreated = onValueCreated({ ref: '/sos_alerts/{alertId}', regio
     created_at: now(),
     raised_at_ms: num(v.created_at ?? v.timestamp) ?? Date.now(),
   };
-  await db.doc(`sos_alerts/${id}`).set(record, { merge: true });
+  // Everything after the mirror write is independent: run it in parallel (was 7 sequential round-trips
+  // before the push went out — latency matters most for an SOS).
   // Use the module's pinned RTDB instance (event.data.ref would initialise a second instance → FATAL in the emulator).
-  if (!v.status) await rtdb.ref(`sos_alerts/${id}`).update({ status: 'active' });
-  await logActivity(null, 'sos_raised', { institution_id: institutionId, target_type: 'sos_alert', target_id: id });
-
-  const prefs = await db.doc('settings/notifications').get();
+  const [, , , prefs, recipients, dept, bus] = await Promise.all([
+    db.doc(`sos_alerts/${id}`).set(record, { merge: true }),
+    v.status ? null : rtdb.ref(`sos_alerts/${id}`).update({ status: 'active' }),
+    logActivity(null, 'sos_raised', { institution_id: institutionId, target_type: 'sos_alert', target_id: id }),
+    db.doc('settings/notifications').get(),
+    adminRecipients(),
+    institutionId ? db.collection('users').where('institution_id', '==', institutionId).where('role', '==', 'school').get() : null,
+    record.bus_id ? db.doc(`buses/${record.bus_id}`).get() : null,
+  ]);
   if (prefs.exists && prefs.get('notify_on_sos') === false) return;
-  const recipients = await adminRecipients();
-  if (institutionId) {
-    const s = await db.collection('users').where('institution_id', '==', institutionId).where('role', '==', 'school').get();
-    s.docs.filter((d) => (d.get('status') ?? 'active') === 'active').forEach((d) => recipients.push({ uid: d.id, tokens: tokensOf(d.data()) }));
-  }
+  dept?.docs.filter((d) => (d.get('status') ?? 'active') === 'active').forEach((d) => recipients.push({ uid: d.id, tokens: tokensOf(d.data()) }));
   let busLabel = record.bus_id || 'a bus';
-  if (record.bus_id) {
-    const b = await db.doc(`buses/${record.bus_id}`).get();
-    if (b.exists) busLabel = b.get('registration_number') || b.get('bus_number') || busLabel;
-  }
-  await db.doc(`sos_alerts/${id}`).set({ bus_number: busLabel === 'a bus' ? null : busLabel }, { merge: true }).catch(() => undefined);
+  if (bus?.exists) busLabel = bus.get('registration_number') || bus.get('bus_number') || busLabel;
+  const labelWrite = db.doc(`sos_alerts/${id}`).set({ bus_number: busLabel === 'a bus' ? null : busLabel }, { merge: true }).catch(() => undefined);
   await pushToUsers(recipients, {
     title: 'SOS alert',
     body: `Emergency raised on ${busLabel}${record.driver_name ? ` by ${record.driver_name}` : ''}. Open SBT to respond.`,
     data: { type: 'sos', alert_id: id, ...(record.bus_id ? { bus_id: record.bus_id } : {}), ...(record.trip_id ? { trip_id: record.trip_id } : {}) },
     highPriority: true, channel: 'alerts',
   }).catch(() => undefined);
+  await labelWrite;
 });
 
 export const updateSosAlert = onCall(async (req) => {

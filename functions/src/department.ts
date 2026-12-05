@@ -145,9 +145,13 @@ export const onTripWritten = onDocumentWritten({ document: 'trips/{tripId}', reg
   const iid = after.institution_id as string | undefined;
   const busId = after.bus_id as string | undefined;
   if (!iid || !busId) return;
-  const users = await db.collection('users').where('institution_id', '==', iid).get();
-  const targets = users.docs.filter((u) => (u.get('status') ?? 'active') === 'active' && (
-    (u.get('role') === 'student' && u.get('assigned_bus_id') === busId) || u.get('role') === 'school'));
+  // Read only the recipients (department admins + students assigned to this bus) instead of every user of the
+  // institution on every trip start/finish. Equality-only filters: served by the (institution_id, role) index.
+  const [dept, students] = await Promise.all([
+    db.collection('users').where('institution_id', '==', iid).where('role', '==', 'school').get(),
+    db.collection('users').where('institution_id', '==', iid).where('role', '==', 'student').where('assigned_bus_id', '==', busId).get(),
+  ]);
+  const targets = [...dept.docs, ...students.docs].filter((u) => (u.get('status') ?? 'active') === 'active');
   const label = (after.bus_number as string) || busId;
   const started = is === 'active';
   await pushToUsers(targets.map((u) => ({ uid: u.id, tokens: tokensOf(u.data()) })), {

@@ -7,9 +7,11 @@ import { assertAdmin, auth, db, now, logActivity, syncClaims, str, oneOf, obj, g
 export const adminRecordLogin = onCall(async (req) => {
   const caller = await assertAdmin(req);
   const ref = db.doc(`users/${caller.uid}`);
-  const snap = await ref.get();
-  if (snap.exists) await ref.update({ last_login: now() });
-  if (req.auth?.token.role !== 'admin') await syncClaims(caller.uid, { role: 'admin', institution_id: null, institution_type: null });
+  // assertAdmin already read users/{uid} (it exists): stamp last_login and heal the claim in parallel.
+  await Promise.all([
+    ref.update({ last_login: now() }).catch(() => undefined),
+    req.auth?.token.role !== 'admin' ? syncClaims(caller.uid, { role: 'admin', institution_id: null, institution_type: null }) : null,
+  ]);
   return { ok: true, role: 'admin' };
 });
 
@@ -143,8 +145,7 @@ export const generatePasswordResetLink = onCall(async (req) => {
   const uid = str(data.uid, 'uid');
   const user = await auth.getUser(uid).catch(() => { throw new HttpsError('not-found', 'Auth account not found.'); });
   if (!user.email) throw new HttpsError('failed-precondition', 'This account has no email address.');
-  const link = await auth.generatePasswordResetLink(user.email);
-  const doc = await db.doc(`users/${uid}`).get();
+  const [link, doc] = await Promise.all([auth.generatePasswordResetLink(user.email), db.doc(`users/${uid}`).get()]);
   await logActivity(caller, 'password_reset_link_generated', { institution_id: doc.get('institution_id') ?? null, target_type: 'user', target_id: uid });
   return { link, email: user.email };
 });
@@ -173,15 +174,18 @@ export const onUserCreated = onDocumentCreated({ document: 'users/{uid}', region
   const approval = (fix.approval_status as string) ?? d.approval_status;
   if (approval === 'pending') {
     const requested = (d.institution_id ?? d.requested_institution_id ?? null) as string | null;
-    await logActivity(null, 'registration_pending', { institution_id: requested, target_type: 'user', target_id: snap.id, details: { role: d.role ?? null, requested_institution_name: d.requested_institution_name ?? null } });
-    const prefs = await db.doc('settings/notifications').get();
+    const deptQuery = requested && typeof requested === 'string' && !requested.includes('/')
+      ? () => db.collection('users').where('institution_id', '==', requested).where('role', '==', 'school').get()
+      : null;
+    // Independent steps run in parallel: 2 round-trips instead of 4 (recipients are only read if notifying).
+    const [, prefs] = await Promise.all([
+      logActivity(null, 'registration_pending', { institution_id: requested, target_type: 'user', target_id: snap.id, details: { role: d.role ?? null, requested_institution_name: d.requested_institution_name ?? null } }),
+      db.doc('settings/notifications').get(),
+    ]);
     if (prefs.exists ? prefs.get('notify_on_user_registration') !== false : true) {
-      const recipients = await adminRecipients();
+      const [recipients, dep] = await Promise.all([adminRecipients(), deptQuery ? deptQuery() : null]);
       // The requested institution's Department (role `school`) approves from the Android app.
-      if (requested && typeof requested === 'string' && !requested.includes('/')) {
-        const dep = await db.collection('users').where('institution_id', '==', requested).where('role', '==', 'school').get();
-        dep.docs.filter((u) => (u.get('status') ?? 'active') === 'active').forEach((u) => recipients.push({ uid: u.id, tokens: tokensOf(u.data()) }));
-      }
+      dep?.docs.filter((u) => (u.get('status') ?? 'active') === 'active').forEach((u) => recipients.push({ uid: u.id, tokens: tokensOf(u.data()) }));
       const who = d.name || d.email || 'A user';
       const body = d.role === 'user' || !d.role ? `${who} registered and is waiting for approval${d.requested_institution_name ? ` (${d.requested_institution_name})` : ''}.` : `${who} registered as ${d.role}.`;
       await pushToUsers(recipients, { title: 'New registration awaiting approval', body, data: { type: 'registration', uid: snap.id }, channel: 'general' }).catch(() => undefined);
