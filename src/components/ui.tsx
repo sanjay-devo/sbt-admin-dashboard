@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AlertTriangle, ChevronLeft, ChevronRight, Copy, Inbox, Search, X } from 'lucide-react';
 import { cap, initials } from '../lib/format';
 
@@ -161,38 +161,79 @@ export function CopyField({ value, onCopied }: { value: string; onCopied?: () =>
 
 /* ---------- DataTable: search-ready, paginated ---------- */
 export interface Column<T> { key: string; label: string; render: (row: T) => ReactNode; className?: string; align?: 'right' }
+
+// Memoised row: re-renders only when its row object, the columns or the click handler change. Pages pass
+// memoised `columns`/`onRowClick`, and data hooks keep unchanged documents' object identity.
+function RowImpl<T extends { id: string }>({ row, columns, onRowClick }: { row: T; columns: Column<T>[]; onRowClick?: (r: T) => void }) {
+  return (
+    <tr className={onRowClick ? 'clickable' : ''} onClick={onRowClick ? () => onRowClick(row) : undefined}>
+      {columns.map((c) => <td key={c.key} className={c.className} style={c.align === 'right' ? { textAlign: 'right' } : undefined}>{c.render(row)}</td>)}
+    </tr>
+  );
+}
+const Row = memo(RowImpl) as typeof RowImpl;
+
+/** Placeholder rows shown on first load (no data yet) instead of a blank spinner. */
+export function SkeletonRows({ columns, rows = 6 }: { columns: number; rows?: number }) {
+  return (
+    <>
+      {Array.from({ length: rows }, (_, i) => (
+        <tr key={i} aria-hidden="true">
+          {Array.from({ length: columns }, (_, j) => <td key={j}><span className="skeleton" style={{ display: 'block', width: j === 0 ? '70%' : '50%' }} /></td>)}
+        </tr>
+      ))}
+    </>
+  );
+}
+
 export function DataTable<T extends { id: string }>({
-  rows, columns, onRowClick, pageSize = 20, empty, loading, error,
+  rows, columns, onRowClick, pageSize = 20, empty, loading, error, hasMore, loadingMore, onLoadMore,
 }: {
   rows: T[]; columns: Column<T>[]; onRowClick?: (r: T) => void; pageSize?: number; empty?: ReactNode; loading?: boolean; error?: string | null;
+  /** Server-side pagination: more rows exist beyond `rows`; the pager's "next" fetches them. */
+  hasMore?: boolean; loadingMore?: boolean; onLoadMore?: () => void;
 }) {
   const [page, setPage] = useState(0);
+  const [advance, setAdvance] = useState(false);
   const pages = Math.max(1, Math.ceil(rows.length / pageSize));
   useEffect(() => { if (page > pages - 1) setPage(0); }, [pages, page]);
+  // After "next" triggered a server fetch, move to the next page as soon as its rows arrive.
+  useEffect(() => { if (advance && rows.length > (page + 1) * pageSize) { setAdvance(false); setPage((p) => p + 1); } else if (advance && !loadingMore && !hasMore) setAdvance(false); }, [advance, rows.length, page, pageSize, loadingMore, hasMore]);
   const slice = useMemo(() => rows.slice(page * pageSize, page * pageSize + pageSize), [rows, page, pageSize]);
   if (error) return <ErrorState error={error} />;
-  if (loading) return <Loading />;
+  // Cached rows (if any) stay visible while a refresh is in flight; skeleton only when there is nothing yet.
+  if (loading && !rows.length) {
+    return (
+      <div className="table-wrap" aria-busy="true">
+        <table className="table">
+          <thead><tr>{columns.map((c) => <th key={c.key} style={c.align === 'right' ? { textAlign: 'right' } : undefined}>{c.label}</th>)}</tr></thead>
+          <tbody><SkeletonRows columns={columns.length} /></tbody>
+        </table>
+      </div>
+    );
+  }
   if (!rows.length) return <>{empty ?? <Empty />}</>;
+  const atEnd = page >= pages - 1;
+  const next = () => {
+    if (!atEnd) setPage((p) => p + 1);
+    else if (hasMore && onLoadMore) { setAdvance(true); onLoadMore(); }
+  };
   return (
     <>
       <div className="table-wrap">
         <table className="table">
           <thead><tr>{columns.map((c) => <th key={c.key} style={c.align === 'right' ? { textAlign: 'right' } : undefined}>{c.label}</th>)}</tr></thead>
           <tbody>
-            {slice.map((r) => (
-              <tr key={r.id} className={onRowClick ? 'clickable' : ''} onClick={onRowClick ? () => onRowClick(r) : undefined}>
-                {columns.map((c) => <td key={c.key} className={c.className} style={c.align === 'right' ? { textAlign: 'right' } : undefined}>{c.render(r)}</td>)}
-              </tr>
-            ))}
+            {slice.map((r) => <Row key={r.id} row={r} columns={columns} onRowClick={onRowClick} />)}
           </tbody>
         </table>
       </div>
       <div className="pager">
-        <span>{page * pageSize + 1}–{Math.min(rows.length, (page + 1) * pageSize)} of {rows.length}</span>
+        <span>{page * pageSize + 1}–{Math.min(rows.length, (page + 1) * pageSize)} of {rows.length}{hasMore ? '+' : ''}</span>
         <div className="row">
           <button className="btn btn-ghost btn-icon" disabled={page === 0} onClick={() => setPage((p) => p - 1)} aria-label="Previous page"><ChevronLeft size={16} /></button>
-          <span>Page {page + 1} / {pages}</span>
-          <button className="btn btn-ghost btn-icon" disabled={page >= pages - 1} onClick={() => setPage((p) => p + 1)} aria-label="Next page"><ChevronRight size={16} /></button>
+          <span>Page {page + 1} / {pages}{hasMore ? '+' : ''}</span>
+          <button className="btn btn-ghost btn-icon" disabled={(atEnd && !hasMore) || advance} aria-busy={advance || undefined} onClick={next} aria-label="Next page"><ChevronRight size={16} /></button>
         </div>
       </div>
     </>
