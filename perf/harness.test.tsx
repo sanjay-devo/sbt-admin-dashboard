@@ -9,7 +9,7 @@
  * the synthetic data, durations are jsdom timings and only comparable run-to-run on the same machine.
  */
 import { Profiler, createElement } from 'react';
-import { render, act, cleanup } from '@testing-library/react';
+import { render, act, cleanup, screen, fireEvent } from '@testing-library/react';
 import { vi, test, afterEach } from 'vitest';
 import { writeFileSync } from 'node:fs';
 
@@ -42,9 +42,9 @@ async function boot(path: string) {
   const { default: App } = await import('../src/App');
   G.__perf.badge = 0; G.__perf.stat = 0; G.__perf.commits = 0; G.__perf.renderMs = 0;
   const onRender = (_id: string, _p: string, actual: number) => { G.__perf.commits++; G.__perf.renderMs += actual; };
-  const intervals: number[] = [];
+  const intervals: { ms: number; fn: TimerHandler }[] = [];
   const realSI = window.setInterval;
-  window.setInterval = ((fn: TimerHandler, ms?: number, ...a: unknown[]) => { intervals.push(ms ?? 0); return realSI(fn, ms, ...a); }) as typeof window.setInterval;
+  window.setInterval = ((fn: TimerHandler, ms?: number, ...a: unknown[]) => { intervals.push({ ms: ms ?? 0, fn }); return realSI(fn, ms, ...a); }) as typeof window.setInterval;
   render(createElement(Profiler, { id: 'app', onRender }, createElement(App)));
   await settle(F.fs);
   window.setInterval = realSI;
@@ -66,12 +66,21 @@ test('first load per page (cold)', async () => {
   const out: Record<string, unknown> = {};
   for (const p of PAGES) {
     const { F, D, intervals } = await boot(p);
+    const loadReads = F.fs.reads, loadCounts = F.fs.countQueries, byPath0 = { ...F.fs.byPath }, bytes0 = F.fs.bytes;
+    // Simulate one minute passing: fire every timer registered with a <= 60 s period once.
+    const minute = intervals.filter((x) => x.ms > 0 && x.ms <= 60000);
+    await act(async () => { minute.forEach((x) => { for (let k = 0; k < Math.floor(60000 / x.ms); k++) (x.fn as () => void)(); }); });
+    await settle(F.fs);
+    const perMinute = { firestoreReads: F.fs.reads - loadReads, aggregationQueries: F.fs.countQueries - loadCounts };
+    F.fs.reads = loadReads; F.fs.countQueries = loadCounts; F.fs.byPath = byPath0; F.fs.bytes = bytes0;
     out[p] = {
       firestoreReads: F.fs.reads, approxPayloadKB: Math.round(F.fs.bytes / 1024), readsByCollection: F.fs.byPath,
       firestoreListenersActive: F.fs.listenersActive, aggregationQueries: F.fs.countQueries, getDocsCalls: F.fs.getDocsCalls,
       rtdbListenersActive: D.rt.listeners.size, rtdbChildrenProcessed: D.rt.childrenDelivered,
-      pollingIntervals60s: intervals.filter((x) => x === 60000).length,
+      readsPerIdleMinute: perMinute.firestoreReads, aggregationQueriesPerIdleMinute: perMinute.aggregationQueries,
       reactCommits: G.__perf.commits,
+      heading: document.querySelector('h1')?.textContent, errorStates: [...document.querySelectorAll('.state')].filter((e) => /Couldn't load/.test(e.textContent || '')).map((e) => e.textContent?.slice(0, 160)),
+      skeletonsLeft: document.querySelectorAll('.skeleton').length,
     };
     cleanup();
   }
@@ -101,6 +110,23 @@ async function gpsTicks(path: string, ticks = 10) {
 
 test('GPS tick cost', async () => {
   results.gps = { '/live-tracking': await gpsTicks('/live-tracking'), '/': await gpsTicks('/') };
+  cleanup();
+});
+
+test('users page: server pagination + search behave', async () => {
+  const { F } = await boot('/users');
+  const r0 = F.fs.reads;
+  const next = () => screen.getByLabelText('Next page');
+  for (let k = 0; k < 3; k++) { await act(async () => { fireEvent.click(next()); }); await settle(F.fs); }
+  const pagerText = document.querySelector('.pager span')?.textContent;
+  const readsForNextServerPage = F.fs.reads - r0;
+  const r1 = F.fs.reads;
+  const input = document.querySelector('input[type="search"]') as HTMLInputElement;
+  await act(async () => { fireEvent.change(input, { target: { value: 'user59' } }); });
+  await act(async () => { await sleep(400); });
+  await settle(F.fs);
+  const rowsShown = document.querySelectorAll('tbody tr').length;
+  results.usersPage = { pagerAfter3Next: pagerText, readsForNextServerPage, searchReads: F.fs.reads - r1, searchRowsShown: rowsShown };
   cleanup();
 });
 

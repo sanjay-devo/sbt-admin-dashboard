@@ -1,0 +1,318 @@
+{
+  "label": "after",
+  "generated": "2026-12-05T19:22:26.648Z",
+  "pages": {
+    "/": {
+      "firestoreReads": 515,
+      "approxPayloadKB": 91,
+      "readsByCollection": {
+        "settings": 3,
+        "count:institutions": 3,
+        "count:users": 8,
+        "count:buses": 1,
+        "notifications": 5,
+        "activity_logs": 40,
+        "users": 15,
+        "institutions": 40,
+        "buses": 200,
+        "routes": 200
+      },
+      "firestoreListenersActive": 15,
+      "aggregationQueries": 7,
+      "getDocsCalls": 1,
+      "rtdbListenersActive": 9,
+      "rtdbChildrenProcessed": 213,
+      "readsPerIdleMinute": 0,
+      "aggregationQueriesPerIdleMinute": 0,
+      "reactCommits": 8,
+      "heading": "Overview",
+      "errorStates": [],
+      "skeletonsLeft": 0
+    },
+    "/users": {
+      "firestoreReads": 508,
+      "approxPayloadKB": 105,
+      "readsByCollection": {
+        "users": 60,
+        "count:users": 8,
+        "institutions": 40,
+        "buses": 200,
+        "routes": 200
+      },
+      "firestoreListenersActive": 4,
+      "aggregationQueries": 3,
+      "getDocsCalls": 0,
+      "rtdbListenersActive": 3,
+      "rtdbChildrenProcessed": 3,
+      "readsPerIdleMinute": 0,
+      "aggregationQueriesPerIdleMinute": 0,
+      "reactCommits": 8,
+      "heading": "User Management",
+      "errorStates": [],
+      "skeletonsLeft": 0
+    },
+    "/institutions": {
+      "firestoreReads": 520,
+      "approxPayloadKB": 78,
+      "readsByCollection": {
+        "institutions": 40,
+        "buses": 200,
+        "routes": 200,
+        "count:users": 80
+      },
+      "firestoreListenersActive": 3,
+      "aggregationQueries": 80,
+      "getDocsCalls": 0,
+      "rtdbListenersActive": 3,
+      "rtdbChildrenProcessed": 3,
+      "readsPerIdleMinute": 0,
+      "aggregationQueriesPerIdleMinute": 0,
+      "reactCommits": 15,
+      "heading": "Institutions",
+      "errorStates": [],
+      "skeletonsLeft": 0
+    },
+    "/institutions/I1": {
+      "firestoreReads": 499,
+      "approxPayloadKB": 88,
+      "readsByCollection": {
+        "trips": 38,
+        "activity_logs": 10,
+        "notifications": 1,
+        "users": 7,
+        "count:users": 3,
+        "institutions": 40,
+        "buses": 200,
+        "routes": 200
+      },
+      "firestoreListenersActive": 7,
+      "aggregationQueries": 3,
+      "getDocsCalls": 1,
+      "rtdbListenersActive": 6,
+      "rtdbChildrenProcessed": 63,
+      "readsPerIdleMinute": 0,
+      "aggregationQueriesPerIdleMinute": 0,
+      "reactCommits": 8,
+      "heading": "Institution 1",
+      "errorStates": [],
+      "skeletonsLeft": 0
+    },
+    "/school-admins": {
+      "firestoreReads": 520,
+      "approxPayloadKB": 113,
+      "readsByCollection": {
+        "users": 80,
+        "institutions": 40,
+        "buses": 200,
+        "routes": 200
+      },
+      "firestoreListenersActive": 4,
+      "aggregationQueries": 0,
+      "getDocsCalls": 0,
+      "rtdbListenersActive": 3,
+      "rtdbChildrenProcessed": 3,
+      "readsPerIdleMinute": 0,
+      "aggregationQueriesPerIdleMinute": 0,
+      "reactCommits": 5,
+      "heading": "School Administrators",
+      "errorStates": [],
+      "skeletonsLeft": 0
+    },
+    "/live-tracking": {
+      "firestoreReads": 643,
+      "approxPayloadKB": 166,
+      "readsByCollection": {
+        "settings": 3,
+        "institutions": 40,
+        "buses": 200,
+        "routes": 200,
+        "users": 200
+      },
+      "firestoreListenersActive": 9,
+      "aggregationQueries": 0,
+      "getDocsCalls": 7,
+      "rtdbListenersActive": 9,
+      "rtdbChildrenProcessed": 213,
+      "readsPerIdleMinute": 0,
+      "aggregationQueriesPerIdleMinute": 0,
+      "reactCommits": 7,
+      "heading": "Live Bus Tracking",
+      "errorStates": [],
+      "skeletonsLeft": 0
+    },
+    "/trips": {
+      "firestoreReads": 1140,
+      "approxPayloadKB": 239,
+      "readsByCollection": {
+        "trips": 500,
+        "institutions": 40,
+        "buses": 200,
+        "routes": 200,
+        "users": 200
+      },
+      "firestoreListenersActive": 4,
+      "aggregationQueries": 0,
+      "getDocsCalls": 7,
+      "rtdbListenersActive": 6,
+      "rtdbChildrenProcessed": 63,
+      "readsPerIdleMinute": 0,
+      "aggregationQueriesPerIdleMinute": 0,
+      "reactCommits": 6,
+      "heading": "Trips",
+      "errorStates": [],
+      "skeletonsLeft": 0
+    },
+    "/sos": {
+      "firestoreReads": 540,
+      "approxPayloadKB": 107,
+      "readsByCollection": {
+        "sos_alerts": 50,
+        "institutions": 40,
+        "buses": 200,
+        "routes": 200,
+        "users": 50
+      },
+      "firestoreListenersActive": 4,
+      "aggregationQueries": 0,
+      "getDocsCalls": 2,
+      "rtdbListenersActive": 3,
+      "rtdbChildrenProcessed": 3,
+      "readsPerIdleMinute": 0,
+      "aggregationQueriesPerIdleMinute": 0,
+      "reactCommits": 6,
+      "heading": "SOS Alerts",
+      "errorStates": [],
+      "skeletonsLeft": 0
+    },
+    "/notifications": {
+      "firestoreReads": 566,
+      "approxPayloadKB": 101,
+      "readsByCollection": {
+        "notifications": 120,
+        "count:users": 6,
+        "institutions": 40,
+        "buses": 200,
+        "routes": 200
+      },
+      "firestoreListenersActive": 4,
+      "aggregationQueries": 1,
+      "getDocsCalls": 0,
+      "rtdbListenersActive": 3,
+      "rtdbChildrenProcessed": 3,
+      "readsPerIdleMinute": 0,
+      "aggregationQueriesPerIdleMinute": 0,
+      "reactCommits": 8,
+      "heading": "Notifications",
+      "errorStates": [],
+      "skeletonsLeft": 0
+    },
+    "/reports": {
+      "firestoreReads": 2110,
+      "approxPayloadKB": 304,
+      "readsByCollection": {
+        "trips": 1500,
+        "sos_alerts": 50,
+        "count:trips": 2,
+        "count:users": 118,
+        "institutions": 40,
+        "buses": 200,
+        "routes": 200
+      },
+      "firestoreListenersActive": 5,
+      "aggregationQueries": 99,
+      "getDocsCalls": 0,
+      "rtdbListenersActive": 3,
+      "rtdbChildrenProcessed": 3,
+      "readsPerIdleMinute": 0,
+      "aggregationQueriesPerIdleMinute": 0,
+      "reactCommits": 16,
+      "heading": "Reports & Analytics",
+      "errorStates": [],
+      "skeletonsLeft": 0
+    }
+  },
+  "gps": {
+    "/live-tracking": {
+      "ticks": 10,
+      "rtdbChildrenProcessedPerTick": 1,
+      "rtdbCallbacksPerTick": 1,
+      "statusBadgeRendersPerTick": 1,
+      "statCardRendersPerTick": 0,
+      "reactCommitsPerTick": 1,
+      "reactRenderMsPerTick_jsdom": 5.11,
+      "markersCreated": 0,
+      "markerSetPositionPerTick": 1,
+      "markerSetIconPerTick": 0,
+      "markerSetTitlePerTick": 0,
+      "fitBoundsCalls": 0,
+      "firestoreReadsDuringTicks": 0,
+      "wallMsPerTick_jsdom": 1.99
+    },
+    "/": {
+      "ticks": 10,
+      "rtdbChildrenProcessedPerTick": 1,
+      "rtdbCallbacksPerTick": 1,
+      "statusBadgeRendersPerTick": 0,
+      "statCardRendersPerTick": 0,
+      "reactCommitsPerTick": 1,
+      "reactRenderMsPerTick_jsdom": 0.56,
+      "markersCreated": 0,
+      "markerSetPositionPerTick": 1,
+      "markerSetIconPerTick": 0,
+      "markerSetTitlePerTick": 0,
+      "fitBoundsCalls": 0,
+      "firestoreReadsDuringTicks": 0,
+      "wallMsPerTick_jsdom": 0.18
+    }
+  },
+  "usersPage": {
+    "pagerAfter3Next": "61–80 of 120+",
+    "readsForNextServerPage": 60,
+    "searchReads": 27,
+    "searchRowsShown": 20
+  },
+  "navigation": [
+    {
+      "path": "/live-tracking",
+      "rtdbListeners": 9,
+      "rtdbPathsListened": 3,
+      "firestoreListeners": 9
+    },
+    {
+      "path": "/",
+      "rtdbListeners": 9,
+      "rtdbPathsListened": 3,
+      "firestoreListeners": 15
+    },
+    {
+      "path": "/trips",
+      "rtdbListeners": 9,
+      "rtdbPathsListened": 3,
+      "firestoreListeners": 4
+    },
+    {
+      "path": "/live-tracking",
+      "rtdbListeners": 9,
+      "rtdbPathsListened": 3,
+      "firestoreListeners": 9
+    },
+    {
+      "path": "/",
+      "rtdbListeners": 9,
+      "rtdbPathsListened": 3,
+      "firestoreListeners": 15
+    },
+    {
+      "path": "/institutions/I1",
+      "rtdbListeners": 9,
+      "rtdbPathsListened": 3,
+      "firestoreListeners": 7
+    },
+    {
+      "path": "/live-tracking",
+      "rtdbListeners": 9,
+      "rtdbPathsListened": 3,
+      "firestoreListeners": 9
+    }
+  ]
+}
