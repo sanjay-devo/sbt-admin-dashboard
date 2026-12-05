@@ -1,12 +1,12 @@
 {
   "label": "before",
-  "generated": "2026-12-05T19:06:56.118Z",
+  "generated": "2026-12-05T19:09:44.544Z",
   "pages": {
     "/": {
-      "firestoreReads": 5502,
+      "firestoreReads": 5499,
       "approxPayloadKB": 2279,
       "readsByCollection": {
-        "settings": 6,
+        "settings": 3,
         "count:institutions": 3,
         "count:users": 7,
         "count:buses": 1,
@@ -57,7 +57,7 @@
       "rtdbListenersActive": 1,
       "rtdbChildrenProcessed": 3,
       "pollingIntervals60s": 0,
-      "reactCommits": 6
+      "reactCommits": 7
     },
     "/institutions/I1": {
       "firestoreReads": 5489,
@@ -94,13 +94,13 @@
       "rtdbListenersActive": 1,
       "rtdbChildrenProcessed": 3,
       "pollingIntervals60s": 0,
-      "reactCommits": 6
+      "reactCommits": 7
     },
     "/live-tracking": {
-      "firestoreReads": 5446,
+      "firestoreReads": 5443,
       "approxPayloadKB": 2273,
       "readsByCollection": {
-        "settings": 6,
+        "settings": 3,
         "institutions": 40,
         "users": 5000,
         "buses": 200,
@@ -112,7 +112,7 @@
       "rtdbListenersActive": 3,
       "rtdbChildrenProcessed": 213,
       "pollingIntervals60s": 0,
-      "reactCommits": 6
+      "reactCommits": 7
     },
     "/trips": {
       "firestoreReads": 5940,
@@ -130,7 +130,7 @@
       "rtdbListenersActive": 2,
       "rtdbChildrenProcessed": 63,
       "pollingIntervals60s": 0,
-      "reactCommits": 6
+      "reactCommits": 7
     },
     "/sos": {
       "firestoreReads": 5490,
@@ -197,14 +197,14 @@
       "statusBadgeRendersPerTick": 200,
       "statCardRendersPerTick": 0,
       "reactCommitsPerTick": 1,
-      "reactRenderMsPerTick_jsdom": 17.81,
+      "reactRenderMsPerTick_jsdom": 11.89,
       "markersCreated": 0,
       "markerSetPositionPerTick": 1,
       "markerSetIconPerTick": 153,
       "markerSetTitlePerTick": 153,
       "fitBoundsCalls": 0,
       "firestoreReadsDuringTicks": 0,
-      "wallMsPerTick_jsdom": 27.65
+      "wallMsPerTick_jsdom": 19.07
     },
     "/": {
       "ticks": 10,
@@ -213,50 +213,57 @@
       "statusBadgeRendersPerTick": 29,
       "statCardRendersPerTick": 8,
       "reactCommitsPerTick": 1,
-      "reactRenderMsPerTick_jsdom": 5.37,
+      "reactRenderMsPerTick_jsdom": 9.15,
       "markersCreated": 0,
       "markerSetPositionPerTick": 1,
       "markerSetIconPerTick": 150,
       "markerSetTitlePerTick": 150,
       "fitBoundsCalls": 0,
       "firestoreReadsDuringTicks": 0,
-      "wallMsPerTick_jsdom": 10.14
+      "wallMsPerTick_jsdom": 12.49
     }
   },
   "navigation": [
     {
       "path": "/live-tracking",
       "rtdbListeners": 3,
+      "rtdbPathsListened": 3,
       "firestoreListeners": 10
     },
     {
       "path": "/",
       "rtdbListeners": 5,
+      "rtdbPathsListened": 3,
       "firestoreListeners": 12
     },
     {
       "path": "/trips",
       "rtdbListeners": 6,
+      "rtdbPathsListened": 3,
       "firestoreListeners": 5
     },
     {
       "path": "/live-tracking",
       "rtdbListeners": 8,
+      "rtdbPathsListened": 3,
       "firestoreListeners": 10
     },
     {
       "path": "/",
       "rtdbListeners": 10,
+      "rtdbPathsListened": 3,
       "firestoreListeners": 12
     },
     {
       "path": "/institutions/I1",
       "rtdbListeners": 11,
+      "rtdbPathsListened": 3,
       "firestoreListeners": 7
     },
     {
       "path": "/live-tracking",
       "rtdbListeners": 13,
+      "rtdbPathsListened": 3,
       "firestoreListeners": 10
     }
   ]

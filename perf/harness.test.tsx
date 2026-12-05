@@ -51,8 +51,9 @@ async function boot(path: string) {
   return { F, D, M, N, intervals };
 }
 async function settle(fs: { reads: number }) {
+  // Wait for lazy route chunks + listeners: at least 400 ms, then until reads are stable for 8 x 15 ms.
   let last = -1, stable = 0;
-  for (let i = 0; i < 200 && stable < 4; i++) {
+  for (let i = 0; i < 400 && (i < 27 || stable < 8 || fs.reads === 0); i++) {
     await act(async () => { await sleep(15); });
     if (fs.reads === last) stable++; else { stable = 0; last = fs.reads; }
   }
@@ -105,11 +106,12 @@ test('GPS tick cost', async () => {
 
 test('RTDB listeners after navigating between pages', async () => {
   const { D, F } = await boot('/live-tracking');
-  const seq: { path: string; rtdbListeners: number; firestoreListeners: number }[] = [{ path: '/live-tracking', rtdbListeners: D.rt.listeners.size, firestoreListeners: F.fs.listenersActive }];
+  const paths = () => new Set([...D.rt.listeners].map((l) => l.path)).size;
+  const seq: { path: string; rtdbListeners: number; rtdbPathsListened: number; firestoreListeners: number }[] = [{ path: '/live-tracking', rtdbListeners: D.rt.listeners.size, rtdbPathsListened: paths(), firestoreListeners: F.fs.listenersActive }];
   for (const p of ['/', '/trips', '/live-tracking', '/', '/institutions/I1', '/live-tracking']) {
     await act(async () => { window.history.pushState({}, '', p); window.dispatchEvent(new PopStateEvent('popstate')); });
     await settle(F.fs);
-    seq.push({ path: p, rtdbListeners: D.rt.listeners.size, firestoreListeners: F.fs.listenersActive });
+    seq.push({ path: p, rtdbListeners: D.rt.listeners.size, rtdbPathsListened: paths(), firestoreListeners: F.fs.listenersActive });
   }
   results.navigation = seq;
   writeFileSync(`${process.cwd()}/perf/results-${LABEL}.json`, JSON.stringify(results, null, 2));

@@ -13,6 +13,7 @@ export const fs = {
   listenersOpened: 0,
   getDocsCalls: 0,
   log: [] as string[],
+  docListens: new Map<string, number>(),
   listeners: new Set<{ q: Q; cb: (s: any) => void; last: Map<string, any> }>(),
   reset() { this.reads = 0; this.bytes = 0; this.byPath = {}; this.countQueries = 0; this.listenersOpened = 0; this.getDocsCalls = 0; this.log = []; },
 };
@@ -88,7 +89,10 @@ export function onSnapshot(target: any, cb: (s: any) => void, _err?: unknown) {
   fs.listenersOpened++; fs.listenersActive++;
   if ('cs' in target) {
     const rows = run(target);
-    bill(target.path, rows); // an empty result still bills 1 read
+    // The real SDK shares one watch target between identical active queries, so only the first is billed.
+    const key = JSON.stringify(target);
+    const dup = [...fs.listeners].some((l) => JSON.stringify(l.q) === key);
+    if (!dup) bill(target.path, rows); // an empty result still bills 1 read
     fs.log.push(`listen ${target.path} -> ${rows.length}`);
     const entry = { q: target as Q, cb, last: new Map(rows) };
     fs.listeners.add(entry);
@@ -98,9 +102,10 @@ export function onSnapshot(target: any, cb: (s: any) => void, _err?: unknown) {
   // document listener
   const [col, id] = splitDoc(target.path);
   const d = fs.data.get(col)?.get(id);
-  fs.reads += 1; fs.byPath[col] = (fs.byPath[col] || 0) + 1;
+  if (!fs.docListens.has(target.path)) { fs.reads += 1; fs.byPath[col] = (fs.byPath[col] || 0) + 1; }
+  fs.docListens.set(target.path, (fs.docListens.get(target.path) || 0) + 1);
   queueMicrotask(() => cb({ id, exists: () => !!d, data: () => d, get: (f: string) => d?.[f] }));
-  return () => { fs.listenersActive--; };
+  return () => { fs.listenersActive--; const n = (fs.docListens.get(target.path) || 1) - 1; if (n) fs.docListens.set(target.path, n); else fs.docListens.delete(target.path); };
 }
 function splitDoc(p: string) { const i = p.lastIndexOf('/'); return [p.slice(0, i), p.slice(i + 1)] as const; }
 
